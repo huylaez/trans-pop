@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenuController?
     private let textGrabber: TextGrabber = SelectedTextGrabber()
     private let translator: Translator = GoogleGtxTranslator()
+    private let popup = PopupController()
     private var currentTask: Task<Void, Never>?
 
     private var isRunningUnitTests: Bool {
@@ -31,6 +32,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         self.statusMenu = statusMenu
         registerHotKey()
+
+        #if DEBUG
+        // `open TransPop.app --args --selftest-translate` translates a fixed word at launch,
+        // to check the network path of the app process without a key press.
+        if CommandLine.arguments.contains("--selftest-translate") {
+            Task { [translator] in
+                for word in ["branch", "build"] {
+                    do {
+                        let translation = try await translator.translate(word, from: "auto", to: "vi")
+                        print("[selftest] \(word) → \(translation.text)")
+                    } catch {
+                        print("[selftest] \(word) failed: \(error)")
+                    }
+                    fflush(stdout)
+                }
+            }
+        }
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -64,39 +83,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Entry point for a translation request. Until the popup exists (M4) the result is logged.
+    /// Entry point for a translation request: grab the selection, show the popup, translate.
     /// Direction is fixed to auto → Vietnamese until Settings (M6).
     private func translateSelection(source: String) {
         logger.notice("Translate selection triggered from \(source, privacy: .public)")
         currentTask?.cancel()
-        currentTask = Task { [textGrabber, translator] in
+        // Close first: the popup is a key window, and a synthesized ⌘C must reach the user's app, not the popup.
+        popup.close()
+        let pointer = NSEvent.mouseLocation
+
+        currentTask = Task { [textGrabber, translator, popup] in
             let clock = ContinuousClock()
             let started = clock.now
             var lines: [String] = []
+            var anchor = PopupAnchor.pointer(pointer)
+            defer {
+                if !lines.isEmpty {
+                    print(lines.map { "[\(source)] \($0)" }.joined(separator: "\n"))
+                    fflush(stdout)
+                }
+            }
             do {
                 let result = try await textGrabber.grab()
+                try Task.checkCancellation()
                 let grabbed = clock.now
                 let via = "\(result.appName) · \(result.method.rawValue)"
                 guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
                     lines.append("\(via) · no text selected")
-                    throw CancellationError()
+                    popup.show(.message("Chưa có text nào được chọn."), anchor: .pointer(pointer))
+                    return
                 }
                 lines.append("\(via) · \(text.count) chars: \(text)")
+                lines.append("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
+                anchor = result.selectionBounds.map { .selection($0, pointer: pointer) } ?? .pointer(pointer)
+                popup.show(.loading, anchor: anchor)
 
                 let translation = try await translator.translate(text, from: "auto", to: "vi")
+                try Task.checkCancellation()
+                popup.update(.result(translation.text))
                 lines.append("→ [\(translation.detectedSource ?? "?") → vi] \(translation.text)")
-                if let word = translation.word {
-                    lines.append("  word: \(word.source) \(word.phonetic.map { "· \($0)" } ?? "") · \(word.alternatives.count) alternatives · \(word.definitions.count) definitions")
-                }
                 lines.append("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
             } catch is CancellationError {
-                // Either nothing was selected (already logged) or a newer request replaced this one.
+                // A newer request replaced this one.
+                lines.removeAll()
             } catch {
                 lines.append("Failed: \(error.localizedDescription)")
+                if popup.isVisible {
+                    popup.update(.message(error.localizedDescription))
+                } else {
+                    popup.show(.message(error.localizedDescription), anchor: anchor)
+                }
             }
-            guard !Task.isCancelled else { return }
-            print(lines.map { "[\(source)] \($0)" }.joined(separator: "\n"))
-            fflush(stdout)
         }
     }
 

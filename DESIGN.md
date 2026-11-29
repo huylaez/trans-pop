@@ -104,7 +104,7 @@ Strategy chain. Stop at the first strategy that returns non-empty text.
 
 - `AXUIElementCreateSystemWide()` → `kAXFocusedUIElementAttribute` → `kAXSelectedTextAttribute`.
 - Fallback on the same element: `AXSelectedTextMarkerRange` → `AXStringForTextMarkerRange` (WebKit views: Safari, Mail, etc.).
-- Electron apps (VS Code, Slack, …): set `AXManualAccessibility = true` on the app element so they expose their AX tree. Chromium: `AXEnhancedUserInterface = true`.
+- Read-only: never set `AXManualAccessibility` or `AXEnhancedUserInterface` on other apps. Those switches make Electron apps and Chromium browsers build and keep updating a full accessibility tree for as long as they run (extra CPU and memory), which is not worth it for an occasionally used tool. Such apps fall back to the Copy menu item, and the popup anchors to the pointer.
 - Known apps where AX returns empty / `attributeUnsupported` / `failure` even with a selection: VS Code, JetBrains IDEs, Xcode, Word, PowerPoint, Pages, Keynote, Numbers, Freeform, Firefox, Sublime Text, Zotero, PDF Expert, Foxit, Books, iTerm2, Warp, ChatGPT desktop. Because this app only runs on an explicit hotkey, always continue to the next strategy when AX gives nothing.
 
 #### 2.2 Browser AppleScript (optional)
@@ -167,7 +167,7 @@ Components (~400 lines total):
 | File | Responsibility |
 |---|---|
 | `AXHelpers.swift` | Thin typed wrappers over the C API: `AXUIElementCopyAttributeValue`, parameterized attributes, `AXUIElementPerformAction`, `AXError` → Swift error |
-| `AXSelectionReader.swift` | 2.1: focused element → `kAXSelectedTextAttribute`, text-marker fallback, `AXManualAccessibility` / `AXEnhancedUserInterface` for Electron / Chromium |
+| `AXSelectionReader.swift` | 2.1: focused element → `kAXSelectedTextAttribute`, text-marker fallback, selection bounds; read-only (never sets switches on other apps) |
 | `MenuCopyAction.swift` | 2.3: find the Copy menu item (index 3 first, then neighbors, then everything; match `copy:` identifier or cmd-char `C`), report missing vs. disabled, press it |
 | `KeyCopyAction.swift` | 2.4: `CGEvent` ⌘C with explicit `.maskCommand` flags, posted to `.cghidEventTap` |
 | `PasteboardGuard.swift` | Backup all items and types, baseline `changeCount`, 5 ms polling (200 ms / 400 ms Safari), safe-restore rules, `org.nspasteboard.TransientType` marker |
@@ -422,6 +422,8 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 
 ### Limits (undocumented)
 
+- **TLS 1.3 from app bundles is blocked.** On macOS 27 (tested 2026-11-29), any request to the gtx endpoint from a process inside a `.app` bundle over TLS 1.3 gets HTTP 429 with Google's "unusual traffic" page, while the byte-identical request from a command-line tool (same IP, same headers) or from the app over TLS 1.2 gets 200. The session is therefore capped at TLS 1.2 (`tlsMaximumSupportedProtocolVersion = .TLSv12`). If Google starts blocking that too, the Apple fallback (M7) takes over.
+
 - Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → fall back to `AppleTranslator`.
 - The preprocessor caps text at 5000 characters; the POST body itself accepts more.
 - Google can change the format or block it at any time → defensive parsing, clear error messages.
@@ -473,7 +475,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 
 **M4. Popup (MVP complete)**
 - Non-activating `NSPanel` hosting a SwiftUI view; material background, 320 pt max width, 14 pt selectable text.
-- Placement near the pointer, clamped to the pointer's screen, flips near edges; `.canJoinAllSpaces` + `.fullScreenAuxiliary`.
+- Placement directly under the selection when the app reports its bounds (Accessibility `AXBoundsForRange` / `AXBoundsForTextMarkerRange`; native apps and Safari usually do, Chromium browsers and Electron apps don't), above it when there is no room; otherwise next to the pointer. Clamped to the screen, flips near edges; `.canJoinAllSpaces` + `.fullScreenAuxiliary`.
 - States: loading, result, error. Esc, click outside, ⌘C copies all. New hotkey press cancels the in-flight request.
 - Done when: select → ⌥D → translation appears next to the pointer in all M2 apps, in light and dark mode, also over a full-screen app.
 

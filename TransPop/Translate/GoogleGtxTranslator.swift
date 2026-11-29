@@ -7,7 +7,15 @@ protocol HTTPClient {
 
 /// Ephemeral session: no cookies, no cache, nothing persisted to disk.
 struct URLSessionHTTPClient: HTTPClient {
-    private static let session = URLSession(configuration: .ephemeral)
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        // Requests from app bundles over TLS 1.3 get Google's "unusual traffic" 429 page, while the
+        // identical request from a command-line tool or over TLS 1.2 succeeds (tested 2026-11-29 on
+        // macOS 27). Capping at TLS 1.2 avoids the block; the connection is still encrypted with
+        // modern cipher suites.
+        configuration.tlsMaximumSupportedProtocolVersion = .TLSv12
+        return URLSession(configuration: configuration)
+    }()
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await Self.session.data(for: request)
@@ -46,10 +54,24 @@ struct GoogleGtxTranslator: Translator {
         }
 
         guard let http = response as? HTTPURLResponse else { throw TranslationError.unexpectedResponse }
-        if http.statusCode == 429 { throw TranslationError.rateLimited }
-        guard (200..<300).contains(http.statusCode) else { throw TranslationError.httpStatus(http.statusCode) }
+        do {
+            if http.statusCode == 429 { throw TranslationError.rateLimited }
+            guard (200..<300).contains(http.statusCode) else { throw TranslationError.httpStatus(http.statusCode) }
+            return try Self.parse(data, query: text)
+        } catch {
+            Self.logFailure(error, response: http, data: data)
+            throw error
+        }
+    }
 
-        return try Self.parse(data, query: text)
+    /// Debug builds print what Google actually sent, to tell real rate limiting from parsing problems.
+    private static func logFailure(_ error: Error, response: HTTPURLResponse, data: Data) {
+        #if DEBUG
+        let contentType = response.value(forHTTPHeaderField: "Content-Type") ?? "-"
+        let preview = String(decoding: data.prefix(160), as: UTF8.self).replacingOccurrences(of: "\n", with: " ")
+        print("[gtx] \(error) · HTTP \(response.statusCode) · \(contentType) · \(data.count) B · \(preview)")
+        fflush(stdout)
+        #endif
     }
 
     // MARK: - Request

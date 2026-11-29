@@ -1,0 +1,46 @@
+import AppKit
+
+/// Borderless, non-activating floating panel: it can take key focus (for Esc, ⌘C and text
+/// selection) without activating TransPop or pulling focus away from the app the user is in.
+final class PopupPanel: NSPanel {
+    /// Called when the user presses Esc.
+    var onCancel: (() -> Void)?
+    /// Called for ⌘C; returns true when handled.
+    var onCopy: (() -> Bool)?
+
+    init() {
+        super.init(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
+        isFloatingPanel = true
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        animationBehavior = .none
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "c", let onCopy, onCopy() {
+            return true
+        }
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "a" {
+            return NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: self)
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
