@@ -23,6 +23,22 @@ final class StubHTTPClient: HTTPClient {
     }
 }
 
+/// Answers each request with a body chosen by `route`, and records the request bodies.
+final class RoutingHTTPClient: HTTPClient {
+    private let route: (URLRequest) -> String
+    private(set) var requestBodies: [String] = []
+
+    init(route: @escaping (URLRequest) -> String) {
+        self.route = route
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        requestBodies.append(String(data: request.httpBody ?? Data(), encoding: .utf8) ?? "")
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (Data(route(request).utf8), response)
+    }
+}
+
 /// Real `dj=1` responses recorded on 2026-11-29, trimmed.
 enum GtxFixtures {
     static let sentences = #"""
@@ -115,6 +131,24 @@ struct GoogleGtxTranslatorTests {
         let translation = try await translator.translate("hello", from: "en", to: "vi")
         #expect(translation.text == "Xin chào")
         #expect(translation.word == nil)
+    }
+
+    @Test func capitalizedWordGetsPhoneticsFromLowercaseLookup() async throws {
+        let client = RoutingHTTPClient { request in
+            let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
+            if body == "q=floor" { return #"{"sentences":[{"src_translit":"flôr"}],"src":"en"}"# }
+            return #"{"sentences":[{"trans":"Sàn nhà","orig":"Floor"}],"dict":[{"pos":"danh từ","entry":[{"word":"sàn nhà","reverse_translation":["floor"]}]}],"src":"en"}"#
+        }
+        let translation = try await GoogleGtxTranslator(client: client).translate("Floor", from: "auto", to: "vi")
+        #expect(translation.text == "Sàn nhà")
+        #expect(translation.word?.phonetic == "flôr")
+        #expect(client.requestBodies == ["q=Floor", "q=floor"])
+    }
+
+    @Test func lowercaseWordNeedsOnlyOneRequest() async throws {
+        let client = RoutingHTTPClient { _ in GtxFixtures.word }
+        _ = try await GoogleGtxTranslator(client: client).translate("run", from: "en", to: "vi")
+        #expect(client.requestBodies == ["q=run"])
     }
 
     // MARK: Errors

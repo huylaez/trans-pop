@@ -43,6 +43,19 @@ struct GoogleGtxTranslator: Translator {
     }
 
     func translate(_ text: String, from: String, to: String) async throws -> Translation {
+        var translation = try await fetchTranslation(text, from: from, to: to)
+
+        // Google only returns phonetics for lowercase words ("floor" has them, "Floor" doesn't).
+        // For a capitalized word, ask once more for the lowercase form's phonetics only.
+        let lowercased = text.lowercased()
+        if var word = translation.word, word.phonetic == nil, lowercased != text {
+            word.phonetic = await fetchPhonetic(lowercased, from: from, to: to)
+            translation.word = word
+        }
+        return translation
+    }
+
+    private func fetchTranslation(_ text: String, from: String, to: String) async throws -> Translation {
         let request = Self.makeRequest(text: text, from: from, to: to, timeout: timeout)
 
         let data: Data
@@ -64,6 +77,15 @@ struct GoogleGtxTranslator: Translator {
         }
     }
 
+    /// Phonetics only; failures are ignored because the translation is already there.
+    private func fetchPhonetic(_ word: String, from: String, to: String) async -> String? {
+        let request = Self.makeRequest(text: word, from: from, to: to, timeout: timeout, phoneticOnly: true)
+        guard let (data, response) = try? await client.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let parsed = try? JSONDecoder().decode(GtxResponse.self, from: data) else { return nil }
+        return parsed.sentences?.compactMap(\.srcTranslit).first { !$0.isEmpty }
+    }
+
     /// Debug builds print what Google actually sent, to tell real rate limiting from parsing problems.
     private static func logFailure(_ error: Error, response: HTTPURLResponse, data: Data) {
         #if DEBUG
@@ -76,18 +98,19 @@ struct GoogleGtxTranslator: Translator {
 
     // MARK: - Request
 
-    static func makeRequest(text: String, from: String, to: String, timeout: TimeInterval) -> URLRequest {
+    /// - Parameter phoneticOnly: Request only the transliteration (`dt=rm`), nothing else.
+    static func makeRequest(text: String, from: String, to: String, timeout: TimeInterval, phoneticOnly: Bool = false) -> URLRequest {
         var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
         var items: [URLQueryItem] = [
             URLQueryItem(name: "client", value: "gtx"),
             URLQueryItem(name: "sl", value: from),
             URLQueryItem(name: "tl", value: to),
-            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "dt", value: phoneticOnly ? "rm" : "t"),
             URLQueryItem(name: "dj", value: "1"),
             URLQueryItem(name: "ie", value: "UTF-8"),
             URLQueryItem(name: "oe", value: "UTF-8"),
         ]
-        if isSingleWord(text) {
+        if !phoneticOnly, isSingleWord(text) {
             items += [
                 URLQueryItem(name: "hl", value: labelLanguage),
                 URLQueryItem(name: "dt", value: "bd"),

@@ -49,6 +49,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // `--selftest-popup <word>` shows the popup for a word in the middle of the main screen,
+        // with the dictionary expanded, to check the layout without selecting text.
+        if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup"),
+           CommandLine.arguments.indices.contains(index + 1) {
+            let word = CommandLine.arguments[index + 1]
+            Task { [translator, popup] in
+                guard let screen = NSScreen.main,
+                      let translation = try? await translator.translate(word, from: "auto", to: "vi") else { return }
+                let center = CGPoint(x: screen.visibleFrame.midX - 200, y: screen.visibleFrame.midY + 200)
+                popup.show(.result(translation), anchor: .pointer(center))
+                if CommandLine.arguments.contains("--expanded") { popup.toggleDictionary() }
+                if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
+                   CommandLine.arguments.indices.contains(pathIndex + 1) {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
+                }
+            }
+        }
         #endif
     }
 
@@ -87,6 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Direction is fixed to auto → Vietnamese until Settings (M6).
     private func translateSelection(source: String) {
         logger.notice("Translate selection triggered from \(source, privacy: .public)")
+        // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
+        // means clicking elsewhere, which closes the popup first.
+        if source == "hotkey", popup.canToggleDictionary {
+            popup.toggleDictionary()
+            return
+        }
         currentTask?.cancel()
         // Close first: the popup is a key window, and a synthesized ⌘C must reach the user's app, not the popup.
         popup.close()
@@ -120,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
                 let translation = try await translator.translate(text, from: "auto", to: "vi")
                 try Task.checkCancellation()
-                popup.update(.result(translation.text))
+                popup.update(.result(translation))
                 lines.append("→ [\(translation.detectedSource ?? "?") → vi] \(translation.text)")
                 lines.append("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
             } catch is CancellationError {

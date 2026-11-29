@@ -1,16 +1,24 @@
 import AppKit
 
-/// Shows, updates and dismisses the translation popup next to the pointer.
+/// Shows, updates and dismisses the translation popup next to the selection or pointer.
 final class PopupController {
-    /// The popup grows up to this fraction of the screen height, then scrolls.
+    /// The collapsed popup grows up to this fraction of the screen height, then scrolls.
     static let maxHeightFraction: CGFloat = 0.4
+    /// Same for the expanded dictionary view.
+    static let dictionaryMaxHeightFraction: CGFloat = 0.6
 
     private let panel = PopupPanel()
     private let content = PopupContentView()
+    private let speech = SpeechPlayer()
     private var anchor: PopupAnchor = .pointer(.zero)
+    private var state: PopupState = .loading
+    private var isDictionaryExpanded = false
     private var outsideClickMonitor: Any?
 
     var isVisible: Bool { panel.isVisible }
+
+    /// True when the popup shows a single-word result that has dictionary data.
+    var canToggleDictionary: Bool { panel.isVisible && state.word != nil }
 
     init() {
         panel.contentView = content
@@ -21,7 +29,7 @@ final class PopupController {
     /// Opens the popup next to `anchor` (or moves it there if it is already open).
     func show(_ state: PopupState, anchor: PopupAnchor) {
         self.anchor = anchor
-        layout(state)
+        apply(state)
         guard !panel.isVisible else { return }
 
         panel.alphaValue = 0
@@ -37,33 +45,77 @@ final class PopupController {
     /// Changes the content in place, keeping the popup at the same anchor.
     func update(_ state: PopupState) {
         guard panel.isVisible else { return }
-        layout(state)
+        apply(state)
+    }
+
+    /// Expands or collapses the dictionary view of a single-word result.
+    func toggleDictionary() {
+        guard canToggleDictionary else { return }
+        isDictionaryExpanded.toggle()
+        if !isDictionaryExpanded { speech.stop() }
+        layout()
     }
 
     func close() {
         guard panel.isVisible else { return }
+        speech.stop()
         panel.orderOut(nil)
         removeOutsideClickMonitor()
     }
 
+    #if DEBUG
+    /// Writes the popup's content to a PNG (layout check without screen recording permission).
+    func writeSnapshot(to url: URL) {
+        guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+    #endif
+
     // MARK: - Private
 
-    private func layout(_ state: PopupState) {
+    private func apply(_ state: PopupState) {
+        self.state = state
+        isDictionaryExpanded = false
+        speech.stop()
+        layout()
+    }
+
+    private func layout() {
         let reference = anchor.referencePoint
         let screen = NSScreen.screens.first { NSMouseInRect(reference, $0.frame, false) } ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let size = content.apply(state, maxHeight: visibleFrame.height * Self.maxHeightFraction)
+
+        let size: CGSize
+        if isDictionaryExpanded, case .result(let translation) = state, let word = translation.word {
+            let view = DictionaryView(
+                translation: translation.text,
+                word: word,
+                onCollapse: { [weak self] in self?.toggleDictionary() },
+                onSpeak: { [weak self] in self?.speech.toggle(word.source, language: translation.detectedSource) }
+            )
+            size = content.applyDictionary(view, maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction)
+        } else {
+            let showDictionary: (() -> Void)? = state.word == nil ? nil : { [weak self] in self?.toggleDictionary() }
+            size = content.apply(state, maxHeight: visibleFrame.height * Self.maxHeightFraction, onShowDictionary: showDictionary)
+        }
+
         let frame = PopupPlacement.frame(anchor: anchor, size: size, visibleFrame: visibleFrame)
         panel.setFrame(frame, display: true)
         content.layoutSubtreeIfNeeded()
         panel.invalidateShadow()
     }
 
-    /// Copies the selection inside the popup, or the whole text when nothing is selected.
+    /// Copies the selection inside the popup, or the whole translation when nothing is selected.
     private func copyText() -> Bool {
-        let textView = content.textView
-        let selection = textView.selectedRange()
-        let text = selection.length > 0 ? (textView.string as NSString).substring(with: selection) : textView.string
+        let text: String
+        if isDictionaryExpanded {
+            text = state.text
+        } else {
+            let textView = content.textView
+            let selection = textView.selectedRange()
+            text = selection.length > 0 ? (textView.string as NSString).substring(with: selection) : textView.string
+        }
         guard !text.isEmpty else { return false }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -71,7 +123,7 @@ final class PopupController {
     }
 
     /// Clicks in other apps close the popup. Global monitors only see events outside this app,
-    /// so clicks inside the popup (to select text) are unaffected.
+    /// so clicks inside the popup (to select text or press buttons) are unaffected.
     private func installOutsideClickMonitor() {
         removeOutsideClickMonitor()
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(

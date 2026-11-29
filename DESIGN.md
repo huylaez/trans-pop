@@ -188,7 +188,7 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 The app has three pieces of UI: the **popup**, a small **Settings window**, and the **menu bar menu**. No main window, no onboarding, no history.
 
-Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, popup states in light and dark, single-word dictionary view).
+Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view).
 
 **Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below.
 
@@ -200,7 +200,7 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 | Dictionary expanded | See "Dictionary view" below |
 | Error | One short line in secondary text color, e.g. "Chưa có text nào được chọn." |
 
-If the Apple offline fallback was used, the popup looks the same; it is not announced (and has no dictionary link).
+If the fallback engine was used, the popup looks the same; it is not announced.
 
 **Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
 
@@ -235,7 +235,9 @@ Visual rules:
 | Translation | Translate from | Pop-up: Detect language (default) / English / Vietnamese / … |
 | | Translate into | Pop-up: Vietnamese (default) / English / … (no "Detect language") |
 | | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
-| | Fall back to Apple offline translation | Toggle, on |
+| Engines | Translation engine | Pop-up: **Google** (default) / **Apple (on-device)**; Apple listed only per "Engines" availability rules |
+| | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
+| | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
 | General | Launch at login | Toggle (`SMAppService`) |
 | | Accessibility access | Status dot (Granted / Not granted) + "Open System Settings" button |
 | Footer | Version label | "Quit TransPop" button |
@@ -251,7 +253,7 @@ Quit TransPop             ⌘Q
 
 If Accessibility permission is missing, one extra item "Grant Accessibility access…" appears at the top.
 
-Deferred (not v1): backend choice, history, OCR, Services menu item, browser AppleScript.
+Deferred (not v1): more engines (official Cloud API, LLM), history, OCR, Services menu item, browser AppleScript.
 
 #### Panel implementation
 
@@ -282,11 +284,38 @@ struct WordInfo {
 }
 ```
 
-Backends:
+### Engines
 
-- `GoogleGtxTranslator`: primary (below).
-- `AppleTranslator`: Apple `Translation` framework, offline and free. Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. Check `LanguageAvailability` for the resolved language pair; skip the fallback (show the Google error) when the pair is unsupported or not installed. Used as the **fallback** when Google returns 429 / errors / times out.
-- Later: official Google Cloud Translation API, or an LLM.
+Two independent choices in Settings:
+
+- **Translation engine:** `GoogleGtxTranslator` (default) or `AppleTranslator`.
+- **Dictionary engine:** Google only for now (the same gtx request with `dt=bd/md/ex/rm`). Kept as its own setting so other dictionary sources can be added later.
+
+`AppleTranslator`: Apple `Translation` framework, on-device and free. Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`).
+
+**Availability of Apple** (`LanguageAvailability().status(from:to:)`), checked when From/Into change, when Settings opens, and at launch:
+
+| Status for the pair | In the Translation engine menu |
+|---|---|
+| `installed` | "Apple (on-device)", selectable |
+| `supported` (not downloaded) | "Apple (on-device) · needs download", disabled, with a hint and a link to System Settings → General → Language & Region → Translation Languages. TransPop doesn't download packs itself (the download prompt needs a SwiftUI-presented session) |
+| `unsupported` | not listed |
+
+- From = Detect language: Apple is offered when at least one installed pair translates into the target language. At translation time the source is detected locally (`NLLanguageRecognizer`); if that pair isn't installed, this counts as an Apple failure (→ fallback).
+- Reverse on: the reversed pair (into → from) must also be installed when it is used; otherwise → fallback.
+- If Apple is selected and becomes unavailable for the current pair (languages changed, pack removed), the setting switches back to Google and Settings shows "Apple isn't available for ‹from› → ‹into›, so Google is used."
+
+**Fallback** (toggle "Use the other engine when one fails", default on):
+
+- Primary Google fails (429 / captcha, offline, timeout, HTTP error, unexpected response) → Apple, if the resolved pair is installed.
+- Primary Apple fails (pair not installed or unsupported, framework error) → Google.
+- Both fail → the popup shows the primary engine's error.
+- Toggle off → the primary engine's error is shown directly.
+- Fallback use is not announced in the popup.
+
+**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Từ điển" button. Sentences never contact the dictionary engine.
+
+Later: official Google Cloud Translation API, or an LLM.
 
 Extras:
 
@@ -422,9 +451,9 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 
 ### Limits (undocumented)
 
-- **TLS 1.3 from app bundles is blocked.** On macOS 27 (tested 2026-11-29), any request to the gtx endpoint from a process inside a `.app` bundle over TLS 1.3 gets HTTP 429 with Google's "unusual traffic" page, while the byte-identical request from a command-line tool (same IP, same headers) or from the app over TLS 1.2 gets 200. The session is therefore capped at TLS 1.2 (`tlsMaximumSupportedProtocolVersion = .TLSv12`). If Google starts blocking that too, the Apple fallback (M7) takes over.
+- **TLS 1.3 from app bundles is blocked.** On macOS 27 (tested 2026-11-29), any request to the gtx endpoint from a process inside a `.app` bundle over TLS 1.3 gets HTTP 429 with Google's "unusual traffic" page, while the byte-identical request from a command-line tool (same IP, same headers) or from the app over TLS 1.2 gets 200. The session is therefore capped at TLS 1.2 (`tlsMaximumSupportedProtocolVersion = .TLSv12`). If Google starts blocking that too, the other engine takes over (see "Engines").
 
-- Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → fall back to `AppleTranslator`.
+- Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → the other engine takes over (see "Engines").
 - The preprocessor caps text at 5000 characters; the POST body itself accepts more.
 - Google can change the format or block it at any time → defensive parsing, clear error messages.
 - Outside the official API's ToS → personal use only.
@@ -484,18 +513,20 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Expanded view (320 → 400 pt, grows from the top-left, scrolls past ~60% screen height); "Thu gọn ⌃" in the same spot; hotkey again toggles.
 - Speaker button: `AVSpeechSynthesizer` with a voice for the source language; click again stops.
 - Done when: "hello" shows phonetics, other translations and definitions as in the mockup.
+- Status (2026-11-29): implemented (SwiftUI `DictionaryView` hosted in the popup, `AVSpeechSynthesizer` speaker, hotkey toggles). Layout checked with a debug snapshot (`--selftest-popup <word> --expanded --snapshot <png>`); live check pending.
 
-**M6. Settings + direction rules**
-- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (disabled when From = Detect language, dynamic labels), Apple fallback toggle, Launch at login (`SMAppService`), Accessibility status.
+**M6. Settings, direction rules and engines**
+- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (disabled when From = Detect language, dynamic labels), Translation engine (Google / Apple with availability states), Dictionary engine (Google), fallback toggle, Launch at login (`SMAppService`), Accessibility status.
+- `AppleTranslator` (`TranslationSession(installedSource:target:)`) and an `EngineAvailability` check per pair.
+- `TranslationService` that resolves the direction, picks the engine, applies two-way fallback, and fetches dictionary data in parallel for single words.
 - Persist in `UserDefaults`.
 - `DirectionResolver`: no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
-- Unit tests for the resolver (each row of "Direction rules").
-- Done when: all mockup states of the Settings boards can be reproduced and the popup follows them.
+- Unit tests for the resolver (each row of "Direction rules") and for engine selection / fallback with stub engines.
+- Done when: all mockup states of the Settings boards can be reproduced, the popup follows them, and with Wi-Fi off (pack installed) the popup still translates through Apple.
 
-**M7. Apple fallback + cache**
-- `AppleTranslator` (`TranslationSession`), used on Google errors when the toggle is on and `LanguageAvailability` allows the pair; no dictionary link on fallback results.
-- LRU cache (~200 entries) keyed by `(text, sl, tl)`.
-- Done when: with Wi-Fi off (and the language pack installed) the popup still translates.
+**M7. Cache**
+- LRU cache (~200 entries) keyed by `(engine, text, sl, tl)`.
+- Done when: repeating a lookup returns instantly without a network request.
 
 **M8. Hardening**
 - Long text: sentence chunking above ~5000 characters.

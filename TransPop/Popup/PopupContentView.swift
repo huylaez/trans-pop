@@ -1,16 +1,24 @@
 import AppKit
+import SwiftUI
 
 /// What the popup shows.
 enum PopupState: Equatable {
     case loading
-    case result(String)
+    case result(Translation)
     case message(String)
 
     var text: String {
         switch self {
         case .loading: "Đang dịch…"
-        case .result(let text), .message(let text): text
+        case .result(let translation): translation.text
+        case .message(let text): text
         }
+    }
+
+    /// Dictionary data, when this is a single-word result that has some.
+    var word: WordInfo? {
+        if case .result(let translation) = self { return translation.word }
+        return nil
     }
 
     /// Loading and messages use the secondary text color; results use the primary one.
@@ -20,46 +28,91 @@ enum PopupState: Equatable {
     }
 }
 
-/// Material background with rounded corners and a hairline border, holding a selectable,
-/// non-editable text view that scrolls once the text is taller than the allowed height.
+/// Material background with rounded corners and a hairline border. Two layouts:
+/// - collapsed: a selectable, non-editable text view (scrolls once taller than allowed), plus a
+///   "Từ điển" button under it for single words with dictionary data;
+/// - expanded: the SwiftUI dictionary view.
 final class PopupContentView: NSView {
     static let maxWidth: CGFloat = 320
     static let padding = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
     static let cornerRadius: CGFloat = 10
     static let fontSize: CGFloat = 14
+    /// Gap between the translation and the "Từ điển" button.
+    static let buttonGap: CGFloat = 2
 
     let textView: NSTextView
     private let scrollView = NSScrollView()
     private let background = NSVisualEffectView()
+    private let dictionaryButton = NSButton()
+    private let dictionaryHost = NSHostingView(rootView: AnyView(EmptyView()))
+    private var onShowDictionary: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
         textView = NSTextView(frame: .zero)
         super.init(frame: frameRect)
         configureBackground()
         configureTextView()
+        configureDictionaryButton()
+        dictionaryHost.isHidden = true
+        background.addSubview(dictionaryHost)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Applies `state` and returns the size the popup needs, capped at `maxHeight`.
-    func apply(_ state: PopupState, maxHeight: CGFloat) -> CGSize {
+    /// Shows the collapsed layout for `state` and returns the size the popup needs, capped at `maxHeight`.
+    /// - Parameter onShowDictionary: When non-nil, a "Từ điển" button is shown under the text.
+    func apply(_ state: PopupState, maxHeight: CGFloat, onShowDictionary: (() -> Void)? = nil) -> CGSize {
+        self.onShowDictionary = onShowDictionary
+        dictionaryHost.isHidden = true
+        dictionaryHost.rootView = AnyView(EmptyView())
+        scrollView.isHidden = false
+
         let color: NSColor = state.isSecondary ? .secondaryLabelColor : .labelColor
         textView.textStorage?.setAttributedString(NSAttributedString(string: state.text, attributes: Self.attributes(color: color)))
         textView.setSelectedRange(NSRange(location: 0, length: 0))
 
+        let showsButton = onShowDictionary != nil
+        dictionaryButton.isHidden = !showsButton
+        let buttonSize = showsButton ? dictionaryButton.fittingSize : .zero
+        let buttonBlock = showsButton ? buttonSize.height + Self.buttonGap : 0
+
         let textSize = measuredTextSize()
         let padding = Self.padding
-        let contentHeight = min(textSize.height, maxHeight - padding.top - padding.bottom)
+        let contentHeight = min(textSize.height, maxHeight - padding.top - padding.bottom - buttonBlock)
+        let contentWidth = max(ceil(textSize.width), ceil(buttonSize.width))
         let size = CGSize(
-            width: ceil(textSize.width) + padding.left + padding.right,
-            height: ceil(contentHeight) + padding.top + padding.bottom
+            width: contentWidth + padding.left + padding.right,
+            height: ceil(contentHeight) + buttonBlock + padding.top + padding.bottom
         )
 
+        if showsButton {
+            dictionaryButton.frame = NSRect(x: padding.left, y: padding.bottom, width: ceil(buttonSize.width), height: ceil(buttonSize.height))
+        }
         scrollView.hasVerticalScroller = textSize.height > contentHeight
-        scrollView.frame = NSRect(x: padding.left, y: padding.bottom, width: ceil(textSize.width), height: ceil(contentHeight))
+        scrollView.frame = NSRect(x: padding.left, y: padding.bottom + buttonBlock, width: ceil(textSize.width), height: ceil(contentHeight))
         textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
         textView.scroll(.zero)
+        return size
+    }
+
+    /// Shows the expanded dictionary layout and returns its size, capped at `maxHeight` (then it scrolls).
+    func applyDictionary(_ view: DictionaryView, maxHeight: CGFloat) -> CGSize {
+        scrollView.isHidden = true
+        dictionaryButton.isHidden = true
+        dictionaryHost.isHidden = false
+
+        dictionaryHost.rootView = AnyView(view)
+        var size = dictionaryHost.fittingSize
+        if size.height > maxHeight {
+            dictionaryHost.rootView = AnyView(
+                ScrollView(.vertical) { view }
+                    .frame(width: size.width, height: maxHeight)
+            )
+            size.height = maxHeight
+        }
+        size = CGSize(width: ceil(size.width), height: ceil(size.height))
+        dictionaryHost.frame = NSRect(origin: .zero, size: size)
         return size
     }
 
@@ -110,6 +163,28 @@ final class PopupContentView: NSView {
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
         background.addSubview(scrollView)
+    }
+
+    private func configureDictionaryButton() {
+        dictionaryButton.isBordered = false
+        dictionaryButton.setButtonType(.momentaryChange)
+        dictionaryButton.attributedTitle = NSAttributedString(string: "Từ điển", attributes: [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.linkColor,
+        ])
+        dictionaryButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        dictionaryButton.imagePosition = .imageTrailing
+        dictionaryButton.contentTintColor = .linkColor
+        dictionaryButton.setAccessibilityLabel("Show dictionary")
+        dictionaryButton.target = self
+        dictionaryButton.action = #selector(showDictionary)
+        dictionaryButton.isHidden = true
+        background.addSubview(dictionaryButton)
+    }
+
+    @objc private func showDictionary() {
+        onShowDictionary?()
     }
 
     private func measuredTextSize() -> CGSize {
