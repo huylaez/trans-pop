@@ -1,0 +1,6 @@
+// Copy to Signing.local.xcconfig (git-ignored) and set your own team ID.
+// Find it with: security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
+// (the OU= value), or in Xcode → Settings → Accounts.
+
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = YOUR_TEAM_ID

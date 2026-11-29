@@ -1,0 +1,88 @@
+import AppKit
+import Testing
+@testable import TransPop
+
+/// Uses a private, uniquely named pasteboard so the user's clipboard is never touched.
+@MainActor
+struct PasteboardGuardTests {
+    private let pasteboard = NSPasteboard(name: NSPasteboard.Name("TransPopTests-\(UUID().uuidString)"))
+
+    private func makeGuard() -> PasteboardGuard {
+        PasteboardGuard(pasteboard: pasteboard, pollInterval: .milliseconds(1))
+    }
+
+    private func write(_ text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    @Test func returnsCopiedTextAndRestoresOriginal() async {
+        write("original")
+        let text = await makeGuard().copiedText(timeout: .milliseconds(100)) {
+            write("selected text")
+        }
+        #expect(text == "selected text")
+        #expect(pasteboard.string(forType: .string) == "original")
+    }
+
+    @Test func restoredContentIsMarkedTransient() async {
+        write("original")
+        _ = await makeGuard().copiedText(timeout: .milliseconds(100)) {
+            write("selected text")
+        }
+        #expect(pasteboard.types?.contains(PasteboardGuard.transientType) == true)
+    }
+
+    @Test func keepsAllTypesOfTheOriginalItem() async {
+        pasteboard.clearContents()
+        let item = NSPasteboardItem()
+        item.setString("plain", forType: .string)
+        item.setData(Data("{\\rtf1 rich}".utf8), forType: .rtf)
+        pasteboard.writeObjects([item])
+
+        _ = await makeGuard().copiedText(timeout: .milliseconds(100)) {
+            write("selected text")
+        }
+        #expect(pasteboard.string(forType: .string) == "plain")
+        #expect(pasteboard.data(forType: .rtf) == Data("{\\rtf1 rich}".utf8))
+    }
+
+    @Test func returnsNilWhenNothingIsCopied() async {
+        write("original")
+        let text = await makeGuard().copiedText(timeout: .milliseconds(30)) {}
+        #expect(text == nil)
+        #expect(pasteboard.string(forType: .string) == "original")
+        #expect(pasteboard.types?.contains(PasteboardGuard.transientType) != true)
+    }
+
+    @Test func restoresWhenTheAppWipedTheClipboard() async {
+        write("original")
+        let text = await makeGuard().copiedText(timeout: .milliseconds(30)) {
+            pasteboard.clearContents()
+        }
+        #expect(text == nil)
+        #expect(pasteboard.string(forType: .string) == "original")
+    }
+
+    @Test func doesNotOverwriteALaterWriteByAnotherApp() async {
+        write("original")
+        let pasteboard = self.pasteboard
+        let text = await makeGuard().copiedText(timeout: .milliseconds(30)) {
+            pasteboard.clearContents()
+            let image = NSPasteboardItem()
+            image.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+            pasteboard.writeObjects([image])
+        }
+        #expect(text == nil)
+        #expect(pasteboard.data(forType: .png) == Data([0x89, 0x50, 0x4E, 0x47]))
+    }
+
+    @Test func emptyOriginalStaysEmpty() async {
+        pasteboard.clearContents()
+        let text = await makeGuard().copiedText(timeout: .milliseconds(100)) {
+            write("selected text")
+        }
+        #expect(text == "selected text")
+        #expect(pasteboard.string(forType: .string) == nil)
+    }
+}

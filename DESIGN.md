@@ -1,0 +1,498 @@
+# Translate Popup – macOS
+
+Select text in any app → press a hotkey → a popup shows the Vietnamese translation next to the cursor.
+
+## Dependency policy
+
+**No third-party dependencies.** No Swift packages, CocoaPods, Carthage, vendored libraries or code copied from other projects. Use Apple frameworks only (AppKit, SwiftUI, ApplicationServices, CoreGraphics, Carbon HIToolbox for hotkeys, NaturalLanguage, Translation, AVFoundation, ServiceManagement). If something seems to need a library, write the small piece in-house or ask first.
+
+## Architecture
+
+Swift menu bar app (`LSUIElement = YES`, no main window). Three parts: **trigger → grab selected text → translate & show popup**.
+
+Two triggers feed the same pipeline:
+
+```
+Global hotkey ──► grab text (AX → menu Copy → ⌘C) ──┐
+                                                     ├──► preprocess ──► translate ──► popup
+Services menu ──► text delivered by macOS ──────────┘
+```
+
+Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
+
+### 1. Trigger
+
+- Global hotkey, implemented in-house (see "Hotkey and shortcut recorder" below).
+- Default: **`⌥D`**. Option-only shortcuts register and fire on macOS 27 (tested 2026-11-29 with `RegisterEventHotKey`: `⌥D` and `⌃⌥D` both returned status 0 and fired on real key presses). Early macOS 15 releases blocked Option-only / Option+Shift-only hotkeys as an anti-keylogging measure, so registration failures must still be handled (see rules below).
+- No auto-translate on mouse-up (too many false triggers when dragging files, selecting cells, etc.).
+- If the hotkey fires again while a translation is in flight, cancel the previous task.
+
+#### Hotkey and shortcut recorder (in-house, ~200 lines)
+
+| File | Responsibility |
+|---|---|
+| `HotKeyCenter.swift` | Carbon `RegisterEventHotKey` / `UnregisterEventHotKey` + `InstallEventHandler` for `kEventHotKeyPressed`; converts `NSEvent.ModifierFlags` to Carbon modifier masks; calls back on the main actor |
+| `Shortcut.swift` | `struct Shortcut: Codable, Equatable { keyCode: UInt32; modifiers: NSEvent.ModifierFlags }`, persisted in `UserDefaults`; display string (`⌃⌥⇧⌘` + key name via `UCKeyTranslate` for the current keyboard layout, fixed names for special keys) |
+| `ShortcutRecorder.swift` | SwiftUI control for Settings: click to record; a local `NSEvent` monitor for `.keyDown` captures key + modifiers; `Esc` cancels, `Delete` clears; clear button (×) |
+
+Rules:
+
+- A valid shortcut has at least one of `⌃`, `⌥`, `⌘`; reject no-modifier and Shift-only combinations with an inline message.
+- Not verified on macOS 26 (the deployment target): if registering the default `⌥D` fails at launch, fall back to `⌃⌥D` and show the reason in Settings.
+- Unregister the current hotkey while recording, so pressing it records instead of translating.
+- If registration fails (e.g. `eventHotKeyExistsErr`), keep the previous shortcut and show "This shortcut is used by another app" under the recorder.
+
+#### Second entry point: macOS Services (no clipboard, no Accessibility)
+
+Register the app as a system Service so the user can run **right-click → Services → Translate with TransPop** (or a shortcut assigned in System Settings → Keyboard → Keyboard Shortcuts → Services). macOS hands the selected text to the app on a private pasteboard: the general clipboard is never touched and no Accessibility permission is needed.
+
+Info.plist:
+
+```xml
+<key>NSServices</key>
+<array>
+  <dict>
+    <key>NSMessage</key>        <string>translateText</string>
+    <key>NSPortName</key>       <string>TransPop</string>
+    <key>NSSendTypes</key>      <array><string>public.utf8-plain-text</string></array>
+    <key>NSMenuItem</key>       <dict><key>default</key><string>Translate with TransPop</string></dict>
+    <key>NSRequiredContext</key><dict/>
+  </dict>
+</array>
+```
+
+Provider:
+
+```swift
+final class ServiceProvider: NSObject {
+    @objc func translateText(_ pboard: NSPasteboard,
+                             userData: String?,
+                             error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard let text = pboard.string(forType: .string), !text.isEmpty else { return }
+        TranslationFlow.shared.run(text: text)   // same pipeline as the hotkey, minus text grabbing
+    }
+}
+
+// applicationDidFinishLaunching
+NSApp.servicesProvider = ServiceProvider()
+NSUpdateDynamicServices()
+```
+
+Notes:
+
+- No `NSReturnTypes`: the service only reads, it does not replace the selection.
+- `NSRequiredContext` (even empty) makes the item appear in the context menu without the user first enabling it in Settings.
+- During development, refresh the Services cache with `/System/Library/CoreServices/pbs -update` and keep the built app in `/Applications` (or launch it once) so it is registered.
+- A default `NSKeyEquivalent` is possible but easily conflicts; let the user assign the shortcut in System Settings instead.
+- No hotkey event → position the popup at `NSEvent.mouseLocation` as usual.
+- Not supported by every app: Cocoa/AppKit apps, Safari and Chrome work; Electron apps (VS Code, Slack, …) and some cross-platform apps generally do not show Services. The hotkey path below covers those.
+
+The two entry points share everything after step 2: the hotkey grabs text itself, while the Service already receives it.
+
+### 2. Grab the selected text
+
+Strategy chain. Stop at the first strategy that returns non-empty text.
+
+```
+1. Accessibility (AX)          – no clipboard side effects
+2. Browser AppleScript (opt.)  – Safari / Chromium only
+3. Menu bar "Edit → Copy"      – via AX press, clipboard snapshot/restore
+4. Simulated ⌘C                – only if the app has no Copy menu item
+```
+
+#### 2.1 Accessibility (first)
+
+- `AXUIElementCreateSystemWide()` → `kAXFocusedUIElementAttribute` → `kAXSelectedTextAttribute`.
+- Fallback on the same element: `AXSelectedTextMarkerRange` → `AXStringForTextMarkerRange` (WebKit views: Safari, Mail, etc.).
+- Electron apps (VS Code, Slack, …): set `AXManualAccessibility = true` on the app element so they expose their AX tree. Chromium: `AXEnhancedUserInterface = true`.
+- Known apps where AX returns empty / `attributeUnsupported` / `failure` even with a selection: VS Code, JetBrains IDEs, Xcode, Word, PowerPoint, Pages, Keynote, Numbers, Freeform, Firefox, Sublime Text, Zotero, PDF Expert, Foxit, Books, iTerm2, Warp, ChatGPT desktop. Because this app only runs on an explicit hotkey, always continue to the next strategy when AX gives nothing.
+
+#### 2.2 Browser AppleScript (optional)
+
+For Safari and Chromium browsers, run JavaScript in the front tab:
+
+- Chromium: `tell application id "<bundleID>" to tell active tab of front window to execute javascript "window.getSelection().toString();"`
+- Safari: `tell application "Safari" to do JavaScript "window.getSelection().toString();" in front document`
+
+Requirements: the user enables "Allow JavaScript from Apple Events" in the browser's Develop/Developer menu; the app declares `NSAppleEventsUsageDescription` (and the `com.apple.security.automation.apple-events` entitlement if using hardened runtime). Use a short timeout (~0.2 s). Low priority: AX already works in most browser pages.
+
+#### 2.3 Menu bar "Edit → Copy" (preferred forced copy)
+
+Press the app's own Copy menu item through AX instead of synthesizing keys. This avoids the **held-modifier problem**: when the user's hotkey is still held, a synthesized `⌘C` arrives as e.g. `⌃⌥⌘C`, which some apps bind to other actions (Finder: copy path; Pages: copy style).
+
+- Get the frontmost app's `kAXMenuBarAttribute`.
+- Search for the Copy item starting at menu bar index 3 (usually Edit), then neighbors alternately left/right, then the whole menu bar.
+- Match by `AXIdentifier == "copy:"` (the action selector, locale-independent), else by a plain ⌘C shortcut (`AXMenuItemCmdChar == "C"`, `AXMenuItemCmdModifiers == 0`). Only the direct items of each top-level menu are checked, not nested submenus.
+- If the item exists but is **disabled** → nothing is selected → stop and show "No text selected". Do not fall through to `⌘C`.
+- If no Copy item exists at all → go to 2.4.
+- Trigger with `AXUIElementPerformAction(item, kAXPressAction)`, wrapped in the clipboard procedure below.
+
+#### 2.4 Simulated ⌘C (last resort)
+
+- `CGEvent` keyDown/keyUp for `C` with `flags = .maskCommand` set explicitly (do not inherit the physical modifiers).
+- Optionally mute the alert volume around the keystroke so an empty selection does not beep (e.g. `set volume alert volume 0` via `NSAppleScript`, then restore the previous value).
+
+#### Clipboard snapshot / restore (used by 2.3 and 2.4)
+
+1. **Back up every item with every type** (`pasteboardItems` → copy `data(forType:)` for each `type`), not just the string. Images, RTF and file URLs must survive.
+2. Record `changeCount` **immediately before** the copy action (minimizes the window where a third-party write is mistaken for our result).
+3. **Poll** `changeCount` every ~5 ms, timeout 200 ms (400 ms for Safari, which is slower). Accept when it changed and `string` is non-empty.
+4. If it never changed → nothing was selected. Do **not** translate the old clipboard content.
+5. **Restore only when safe:**
+   - restore if our copy is still the latest write (`changeCount` unchanged since we read it), or
+   - restore if the clipboard became effectively empty (app copied an empty selection and wiped it);
+   - otherwise another app wrote something meaningful meanwhile (e.g. a screenshot tool) → leave it alone.
+6. When restoring, add the `org.nspasteboard.TransientType` marker so clipboard managers do not record it.
+
+#### Permissions & edge cases
+
+- Accessibility: `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true])` on first use; show a clear message linking to System Settings → Privacy & Security → Accessibility if denied.
+- `IsSecureEventInputEnabled()` (password fields, Terminal "Secure Keyboard Entry"): synthesized events are blocked → show an explicit error.
+- Skip grabbing when the frontmost app is this app itself.
+- Code signing: sign debug builds with a stable "Apple Development" certificate. Ad-hoc signatures change on every build and macOS then drops the Accessibility grant.
+- The app is not sandboxed → not for the App Store; fine for personal use.
+
+#### Own implementation (decision)
+
+Written in-house with Apple frameworks only (ApplicationServices / AppKit / CoreGraphics).
+
+```swift
+protocol TextGrabber {
+    func selectedText() async throws -> String?   // nil = nothing selected
+}
+```
+
+Components (~400 lines total):
+
+| File | Responsibility |
+|---|---|
+| `AXHelpers.swift` | Thin typed wrappers over the C API: `AXUIElementCopyAttributeValue`, parameterized attributes, `AXUIElementPerformAction`, `AXError` → Swift error |
+| `AXSelectionReader.swift` | 2.1: focused element → `kAXSelectedTextAttribute`, text-marker fallback, `AXManualAccessibility` / `AXEnhancedUserInterface` for Electron / Chromium |
+| `MenuCopyAction.swift` | 2.3: find the Copy menu item (index 3 first, then neighbors, then everything; match `copy:` identifier or cmd-char `C`), report missing vs. disabled, press it |
+| `KeyCopyAction.swift` | 2.4: `CGEvent` ⌘C with explicit `.maskCommand` flags, posted to `.cghidEventTap` |
+| `PasteboardGuard.swift` | Backup all items and types, baseline `changeCount`, 5 ms polling (200 ms / 400 ms Safari), safe-restore rules, `org.nspasteboard.TransientType` marker |
+| `SelectedTextGrabber.swift` | Orchestrates 2.1 → 2.3 → 2.4, secure-input check, skip when frontmost app is TransPop |
+
+Each component is unit-testable on its own; `PasteboardGuard` can be tested against a private named `NSPasteboard` instead of `.general`.
+
+
+### 3. Text preprocessing
+
+- Trim whitespace; ignore empty results.
+- **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, and re-join hyphenated words split across lines.
+- Text longer than ~5000 characters: split on sentence boundaries (`NLTokenizer(unit: .sentence)`) and translate in chunks, or POST.
+
+### 4. Popup
+
+#### UI scope (v1)
+
+The app has three pieces of UI: the **popup**, a small **Settings window**, and the **menu bar menu**. No main window, no onboarding, no history.
+
+Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, popup states in light and dark, single-word dictionary view).
+
+**Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below.
+
+| State | Content |
+|---|---|
+| Loading | "Đang dịch…" in secondary text color |
+| Result (sentence, paragraph) | The translation, nothing else |
+| Result (one word, dictionary data available) | The translation + a small "Từ điển ⌄" text button under it |
+| Dictionary expanded | See "Dictionary view" below |
+| Error | One short line in secondary text color, e.g. "Chưa có text nào được chọn." |
+
+If the Apple offline fallback was used, the popup looks the same; it is not announced (and has no dictionary link).
+
+**Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
+
+- Shown only when the selection is a single word and the response contains `dict` or `definitions`.
+- Open: click "Từ điển", or press the hotkey again while the popup is open. Close: "Thu gọn", `Esc` closes the whole popup.
+- The toggle never moves: when expanded, "Thu gọn ⌃" sits exactly where "Từ điển ⌄" was (directly under the translation), so the same click opens and closes.
+- The same panel grows in place from its top-left corner: width 320 → 400 pt; scrolls past ~60% of the screen height.
+- Content, top to bottom:
+  1. Translation (14 pt, unchanged from the collapsed popup) + "Thu gọn ⌃" text button.
+  2. Divider, then the source word (17 pt, semibold) · phonetics (`həˈlō`) · a small speaker button.
+  3. "Bản dịch khác": one row per term: term · part of speech · back-translations as small chips.
+  4. "Định nghĩa": grouped by part of speech: gloss + one example in italics.
+- Speaker (dictionary view only): reads the source word with `AVSpeechSynthesizer` using a voice for the detected source language (offline, no extra request). Clicking again while speaking stops it. Not using Google's `translate_tts` endpoint: it needs the same `tk` signature as `client=webapp`.
+- Left out on purpose: tabs, star, share, frequency bars.
+- The dictionary data is fetched in the same request as the translation (no second round trip), so expanding is instant.
+
+Visual rules:
+
+- Card: system background material (`NSVisualEffectView`, `.popover`), 0.5 pt hairline border, 10 pt corner radius, 10 × 14 pt padding, system panel shadow, no title bar.
+- Width: fits the text, max 320 pt, then wraps; height grows up to ~40% of the screen, then scrolls.
+- Text: system font 14 pt, line height ~1.5, label color; selectable. Follows light/dark mode automatically.
+- Placement: just below-right of the pointer; flips above / to the left when it would leave the screen.
+- Keyboard: `Esc` closes; `⌘C` copies the whole translation when nothing inside the popup is selected.
+- Closing: click outside, `Esc`, or pressing the hotkey again with no new selection. No auto-dismiss timer.
+- Quick fade-in (~100 ms), no other animation.
+
+**Settings window** (single pane, grouped form, ~500 pt wide, not resizable):
+
+| Section | Row | Control |
+|---|---|---|
+| Shortcut | Translate selection | In-house `ShortcutRecorder` (default `⌥D`) |
+| Translation | Translate from | Pop-up: Detect language (default) / English / Vietnamese / … |
+| | Translate into | Pop-up: Vietnamese (default) / English / … (no "Detect language") |
+| | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
+| | Fall back to Apple offline translation | Toggle, on |
+| General | Launch at login | Toggle (`SMAppService`) |
+| | Accessibility access | Status dot (Granted / Not granted) + "Open System Settings" button |
+| Footer | Version label | "Quit TransPop" button |
+
+**Menu bar menu** (icon: template SF Symbol such as `character.bubble`):
+
+```
+Translate selection      ⌥D
+────────────────────────────
+Settings…                 ⌘,
+Quit TransPop             ⌘Q
+```
+
+If Accessibility permission is missing, one extra item "Grant Accessibility access…" appears at the top.
+
+Deferred (not v1): backend choice, history, OCR, Services menu item, browser AppleScript.
+
+#### Panel implementation
+
+- `NSPanel` with `.nonactivatingPanel` (does not steal focus), level `.floating`.
+- `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]` so it appears over full-screen apps.
+- Position next to `NSEvent.mouseLocation`, clamped to the `visibleFrame` of the `NSScreen` that contains the mouse (not `NSScreen.main`). Later: anchor to the selection rect via AX `kAXBoundsForRangeParameterizedAttribute`.
+- Override `canBecomeKey = true` so the panel receives `Esc`.
+- Close on outside click: `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])`.
+- Errors (no selection, no permission, rate limited, network) are shown in the popup, never silently swallowed.
+
+### 5. Translation
+
+```swift
+protocol Translator {
+    func translate(_ text: String, from: String, to: String) async throws -> Translation
+}
+
+struct Translation {
+    var text: String
+    var detectedSource: String?
+    var word: WordInfo?                 // single-word lookups only
+}
+
+struct WordInfo {
+    var phonetic: String?
+    var alternatives: [(term: String, partOfSpeech: String, backTranslations: [String])]
+    var definitions: [(partOfSpeech: String, gloss: String, example: String?)]
+}
+```
+
+Backends:
+
+- `GoogleGtxTranslator`: primary (below).
+- `AppleTranslator`: Apple `Translation` framework, offline and free. Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. Check `LanguageAvailability` for the resolved language pair; skip the fallback (show the Google error) when the pair is unsupported or not installed. Used as the **fallback** when Google returns 429 / errors / times out.
+- Later: official Google Cloud Translation API, or an LLM.
+
+Extras:
+
+- **Direction rules:** see below.
+- **LRU cache** (e.g. 200 entries) keyed by `(text, sl, tl)` to reduce requests and rate limiting.
+- Request timeout ~6 s.
+
+### Direction rules (From / Into / Reverse)
+
+Settings: `from` = `auto` or a language; `into` = a language (never `auto`); `reverse` = Bool, default `false`.
+
+- `from` and `into` can never be equal. Picking the language already used by the other picker swaps them, like Google Translate's swap button; if `from` was `auto`, `into` takes the first language in the list that differs.
+- `reverse` is only available when `from` is a concrete language. With `from = auto` the toggle is disabled and greyed, with the hint "Choose a language in "Translate from" to use this." Its value is kept, so it returns when a language is picked again.
+- Labels follow the selection: "Reverse when text is in ‹into›" / "Translates ‹into› → ‹from› instead."
+
+Resolving one request:
+
+- **`reverse` off, or `from = auto`:** no local detection. Send one request with `sl = from`, `tl = into` and show whatever comes back.
+- **`reverse` on (so `from` is a concrete language):**
+  1. Detect the selection's language locally with `NLLanguageRecognizer` (offline, instant). Treat it as known only if confidence ≥ 0.8 and the text has ≥ 2 words or contains script-specific characters (e.g. Vietnamese diacritics).
+  2. Known and equal to `into` → send `sl = into`, `tl = from`. Known and anything else → send `sl = from`, `tl = into`.
+  3. Unknown → send `sl = auto`, `tl = into` (a concrete `sl` would make Google echo it back in `src`, hiding the real language). If the response's `src == into`, send a second request with `sl = into`, `tl = from`; otherwise use the first response. This is the only case that costs two requests.
+
+The popup always shows the translation as returned, even when it equals the input (e.g. the text was already in the target language). No special "already translated" message.
+
+## Google `gtx` endpoint (unofficial, tested)
+
+```
+GET https://translate.google.com/translate_a/single
+    ?client=gtx&sl=auto&tl=vi&dt=t&dj=1&ie=UTF-8&q=<encoded text>
+```
+
+Send a browser-like `User-Agent` header.
+
+| Param | Meaning |
+|---|---|
+| `client=gtx` | required, no API key |
+| `sl` | source language (`en` or `auto`) |
+| `tl` | target language (`vi` / `en`) |
+| `dt=t` | include translation |
+| `dt=bd` | other translations + back-translations (single-word queries only) |
+| `dt=md` | English definitions with one example each (single-word only) |
+| `dt=ex` | example sentences (single-word only) |
+| `dt=rm` | phonetics / transliteration (`sentences[].src_translit`) |
+| `hl=vi` | UI language: makes part-of-speech labels Vietnamese ("danh từ", "động từ") |
+| `dj=1` | return a keyed JSON object instead of nested arrays |
+| `ie=UTF-8` | input encoding |
+| `q` | text to translate |
+
+**Encoding pitfall:** `URLQueryItem` does not percent-encode `+`, and the server decodes `+` as a space ("C++" → "C  "). Encode `q` manually with an allowed set of alphanumerics plus `-._~`, or send it as a form-encoded POST body.
+
+Test:
+
+```bash
+curl -s -A "Mozilla/5.0" "https://translate.google.com/translate_a/single?client=gtx&sl=auto&tl=vi&dt=t&dj=1&ie=UTF-8&q=C%2B%2B%20is%20fast.%20Hello%20world."
+```
+
+### Response with `dj=1` (actual, trimmed)
+
+```json
+{
+  "sentences": [
+    { "trans": "C++ rất nhanh. ", "orig": "C++ is fast. ", "backend": 3 },
+    { "trans": "Xin chào thế giới.", "orig": "Hello world.", "backend": 3 }
+  ],
+  "src": "en",
+  "confidence": 0.987
+}
+```
+
+Single word, `dt=t&dt=bd&dt=md&dt=ex&dt=rm&hl=vi&q=hello` (actual, trimmed):
+
+```json
+{
+  "sentences": [{ "trans": "Xin chào", "orig": "hello" }, { "src_translit": "həˈlō" }],
+  "dict": [{
+    "pos": "danh từ",
+    "terms": ["câu chào", "chào", "tiếng chào"],
+    "entry": [
+      { "word": "câu chào", "reverse_translation": ["hello"] },
+      { "word": "tiếng chào", "reverse_translation": ["hello", "salaam"] }
+    ]
+  }],
+  "definitions": [
+    { "pos": "thán từ", "entry": [{ "gloss": "used as a greeting or to begin a phone conversation.", "example": "hello there, Katie!" }] },
+    { "pos": "động từ", "entry": [{ "gloss": "say or shout “hello”; greet someone.", "example": "I pressed the phone button and helloed" }] }
+  ],
+  "examples": { "example": [{ "text": "<b>hello</b> there, Katie!" }] },
+  "src": "en"
+}
+```
+
+Note: `sentences` can contain a non-translation element (`src_translit`), so skip entries without `trans` when joining.
+
+Shorter, with `dt=bd` and `q=run`:
+
+```json
+{
+  "sentences": [{ "trans": "chạy", "orig": "run" }],
+  "dict": [{ "pos": "verb", "terms": ["chạy", "chảy", "điều khiển", "..."], "entry": [ ... ] }],
+  "src": "en"
+}
+```
+
+Full translation = concatenate `sentences[].trans` (skipping entries without it). Detected source = `src`. Phonetics = the `src_translit` element. Other translations = `dict[].pos` + `dict[].entry[].word` / `reverse_translation`. Definitions = `definitions[].pos` + `entry[].gloss` / `example`.
+
+```swift
+struct GtxResponse: Decodable {
+    struct Sentence: Decodable { let trans: String?; let orig: String?; let src_translit: String? }
+    struct Dict: Decodable {
+        struct Entry: Decodable { let word: String; let reverse_translation: [String]? }
+        let pos: String
+        let entry: [Entry]?
+    }
+    struct Definition: Decodable {
+        struct Entry: Decodable { let gloss: String; let example: String? }
+        let pos: String
+        let entry: [Entry]
+    }
+    let sentences: [Sentence]?
+    let dict: [Dict]?
+    let definitions: [Definition]?
+    let src: String?
+}
+```
+
+Use `Decodable` with optional fields; if `sentences` is missing or decoding fails, surface "Unexpected response from Google" in the popup.
+
+### Limits (undocumented)
+
+- Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → fall back to `AppleTranslator`.
+- Keep `q` under ~5000 characters for GET; chunk or POST beyond that.
+- Google can change the format or block it at any time → defensive parsing, clear error messages.
+- Outside the official API's ToS → personal use only.
+- Not used: `client=webapp` requires a `tk` signature computed by Google's web JS and a periodically refreshed `TKK` value, which is fragile. `gtx` with `dt=bd&dt=md&dt=ex&dt=rm` already returns the same word data (tested).
+
+## Other
+
+- Launch at login: `SMAppService.mainApp.register()`.
+- Use an Xcode project (app bundle + Info.plist for `LSUIElement`).
+- UI work on `@MainActor`; networking with `async/await`.
+- Later idea: OCR mode. Drag-select a screen region, read the text with Vision `VNRecognizeTextRequest`, then translate. For images, videos and apps that do not allow selection.
+
+## Implementation plan
+
+Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey → popup with translation).
+
+**M0. Project setup**
+- Xcode project, macOS app, Swift, deployment target macOS 26 (needed for `TranslationSession(installedSource:target:)`).
+- `LSUIElement = YES`, App Sandbox off, signed with a stable "Apple Development" certificate (keeps the Accessibility grant across rebuilds).
+- Signing lives in `Config/Signing.xcconfig` (ad-hoc by default, committed) which optionally includes `Config/Signing.local.xcconfig` (git-ignored) with the developer's own `DEVELOPMENT_TEAM`. A template is in `Config/Signing.local.xcconfig.example`. No team ID is committed.
+- No Swift packages, CocoaPods or other third-party code (see "Dependency policy").
+- Folders: `App/`, `Trigger/`, `TextGrab/`, `Translate/`, `Popup/`, `Settings/`.
+- Done when: empty app launches with no Dock icon.
+
+**M1. Menu bar + hotkey**
+- `NSStatusItem` with a template SF Symbol; menu: Translate selection (⌥D), Settings… (⌘,), Quit TransPop (⌘Q).
+- `HotKeyCenter` + `Shortcut` (in-house); register ⌥D.
+- Accessibility check (`AXIsProcessTrustedWithOptions`); "Grant Accessibility access…" item when missing.
+- Done when: pressing ⌥D in any app logs an event.
+
+**M2. Grab selected text**
+- `TextGrabber` protocol + in-house implementation (files listed under "Own implementation"): AX → menu-bar Copy → simulated ⌘C, with clipboard backup / poll / safe restore.
+- Unit tests for `PasteboardGuard` restore rules on a private pasteboard.
+- Secure-input check, skip when frontmost app is TransPop.
+- Preprocessing: trim, PDF line unwrapping, ~5000-character limit.
+- Done when: the hotkey logs the right text in Notes, Safari, Chrome, VS Code, Terminal, Preview (PDF), and the clipboard is unchanged afterwards.
+- Status (2026-11-29): Notes (Accessibility, 21 ms), Chrome (menu Copy, 29 ms), Warp (menu Copy, 18 ms), Safari (simulated ⌘C, 183 ms) and the no-selection case all returned the right result, and the clipboard was restored to its state at hotkey time. VS Code and Preview not tested yet.
+- Known limitation: apps with copy-on-select (e.g. some terminals) already overwrite the clipboard when the user selects text, before the hotkey. TransPop restores the clipboard to its state at hotkey time, so it cannot bring back what was there before the selection. Expected; no workaround planned.
+- Open: in Safari both Accessibility and the menu lookup missed, so it fell through to simulated ⌘C; investigate (possibly menus built lazily until opened).
+
+**M3. Google translator**
+- `Translator` protocol, `Translation` / `WordInfo` models.
+- `GoogleGtxTranslator`: `dj=1`, manual `q` encoding, browser User-Agent, 6 s timeout, cancellation, defensive `Decodable`; single-word requests add `dt=bd&dt=md&dt=ex&dt=rm&hl=vi`.
+- Typed errors: no network, rate limited (429 / HTML), unexpected format.
+- Unit tests with recorded JSON fixtures (sentence, paragraph, single word, `src_translit` element, garbage HTML).
+- Done when: tests pass and a CLI/debug call prints translations.
+
+**M4. Popup (MVP complete)**
+- Non-activating `NSPanel` hosting a SwiftUI view; material background, 320 pt max width, 14 pt selectable text.
+- Placement near the pointer, clamped to the pointer's screen, flips near edges; `.canJoinAllSpaces` + `.fullScreenAuxiliary`.
+- States: loading, result, error. Esc, click outside, ⌘C copies all. New hotkey press cancels the in-flight request.
+- Done when: select → ⌥D → translation appears next to the pointer in all M2 apps, in light and dark mode, also over a full-screen app.
+
+**M5. Single-word dictionary view**
+- "Từ điển ⌄" only when the selection is one word and `dict` / `definitions` exist.
+- Expanded view (320 → 400 pt, grows from the top-left, scrolls past ~60% screen height); "Thu gọn ⌃" in the same spot; hotkey again toggles.
+- Speaker button: `AVSpeechSynthesizer` with a voice for the source language; click again stops.
+- Done when: "hello" shows phonetics, other translations and definitions as in the mockup.
+
+**M6. Settings + direction rules**
+- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (disabled when From = Detect language, dynamic labels), Apple fallback toggle, Launch at login (`SMAppService`), Accessibility status.
+- Persist in `UserDefaults`.
+- `DirectionResolver`: no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
+- Unit tests for the resolver (each row of "Direction rules").
+- Done when: all mockup states of the Settings boards can be reproduced and the popup follows them.
+
+**M7. Apple fallback + cache**
+- `AppleTranslator` (`TranslationSession`), used on Google errors when the toggle is on and `LanguageAvailability` allows the pair; no dictionary link on fallback results.
+- LRU cache (~200 entries) keyed by `(text, sl, tl)`.
+- Done when: with Wi-Fi off (and the language pack installed) the popup still translates.
+
+**M8. Hardening**
+- Long text: sentence chunking above ~5000 characters.
+- Multi-monitor and Spaces checks, permission-revoked-while-running, secure-input error text.
+- Manual test pass over the problem-app list in 2.1.
+
+**Later (not v1)**
+- macOS Services entry point, browser AppleScript strategy, OCR mode, history, backend choice.
