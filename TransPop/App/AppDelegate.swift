@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shortcutStore = ShortcutStore()
     private var statusMenu: StatusMenuController?
     private let textGrabber: TextGrabber = SelectedTextGrabber()
+    private let translator: Translator = GoogleGtxTranslator()
     private var currentTask: Task<Void, Never>?
 
     private var isRunningUnitTests: Bool {
@@ -63,28 +64,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Entry point for a translation request. For now it grabs and logs the text; translation and the popup come in M3–M4.
+    /// Entry point for a translation request. Until the popup exists (M4) the result is logged.
+    /// Direction is fixed to auto → Vietnamese until Settings (M6).
     private func translateSelection(source: String) {
         logger.notice("Translate selection triggered from \(source, privacy: .public)")
         currentTask?.cancel()
-        currentTask = Task { [textGrabber] in
-            let started = ContinuousClock.now
-            let output: String
+        currentTask = Task { [textGrabber, translator] in
+            let clock = ContinuousClock()
+            let started = clock.now
+            var lines: [String] = []
             do {
                 let result = try await textGrabber.grab()
+                let grabbed = clock.now
                 let via = "\(result.appName) · \(result.method.rawValue)"
-                if let raw = result.text, let text = TextPreprocessor.prepare(raw) {
-                    output = "\(via) · \(text.count) chars: \(text)"
-                } else {
-                    output = "\(via) · no text selected"
+                guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
+                    lines.append("\(via) · no text selected")
+                    throw CancellationError()
                 }
+                lines.append("\(via) · \(text.count) chars: \(text)")
+
+                let translation = try await translator.translate(text, from: "auto", to: "vi")
+                lines.append("→ [\(translation.detectedSource ?? "?") → vi] \(translation.text)")
+                if let word = translation.word {
+                    lines.append("  word: \(word.source) \(word.phonetic.map { "· \($0)" } ?? "") · \(word.alternatives.count) alternatives · \(word.definitions.count) definitions")
+                }
+                lines.append("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
+            } catch is CancellationError {
+                // Either nothing was selected (already logged) or a newer request replaced this one.
             } catch {
-                output = "Grab failed: \(error.localizedDescription)"
+                lines.append("Failed: \(error.localizedDescription)")
             }
             guard !Task.isCancelled else { return }
-            let elapsed = ContinuousClock.now - started
-            print("[\(source)] \(output) [\(elapsed.formatted(.units(allowed: [.milliseconds])))]")
+            print(lines.map { "[\(source)] \($0)" }.joined(separator: "\n"))
             fflush(stdout)
         }
+    }
+
+    private static func ms(_ duration: Duration) -> String {
+        duration.formatted(.units(allowed: [.milliseconds]))
     }
 }

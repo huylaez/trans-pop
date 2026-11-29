@@ -1,0 +1,67 @@
+import Foundation
+
+/// A translation backend.
+protocol Translator {
+    /// - Parameters:
+    ///   - from: Source language code (e.g. "en"), or "auto" to detect.
+    ///   - to: Target language code (e.g. "vi").
+    func translate(_ text: String, from: String, to: String) async throws -> Translation
+}
+
+nonisolated struct Translation: Equatable, Sendable {
+    /// The full translated text.
+    var text: String
+    /// Source language detected by the backend, when it reports one.
+    var detectedSource: String?
+    /// Dictionary data; only for single-word lookups that returned some.
+    var word: WordInfo?
+}
+
+nonisolated struct WordInfo: Equatable, Sendable {
+    struct Alternative: Equatable, Sendable {
+        var term: String
+        var partOfSpeech: String
+        var backTranslations: [String]
+    }
+
+    struct Definition: Equatable, Sendable {
+        var partOfSpeech: String
+        var gloss: String
+        var example: String?
+    }
+
+    /// The looked-up word as the backend saw it.
+    var source: String
+    var phonetic: String?
+    var alternatives: [Alternative]
+    var definitions: [Definition]
+
+    var isEmpty: Bool { alternatives.isEmpty && definitions.isEmpty }
+}
+
+nonisolated enum TranslationError: LocalizedError, Equatable {
+    case offline
+    case networkFailure
+    case timedOut
+    case rateLimited
+    case httpStatus(Int)
+    case unexpectedResponse
+
+    /// Short, user-facing messages for the popup.
+    var errorDescription: String? {
+        switch self {
+        case .offline:
+            "Không có kết nối mạng."
+        case .networkFailure:
+            "Không kết nối được tới Google."
+        case .timedOut:
+            "Google không phản hồi. Thử lại sau."
+        case .rateLimited:
+            "Google đang giới hạn. Thử lại sau ít phút."
+        case .httpStatus(let code):
+            "Google trả về lỗi \(code)."
+        case .unexpectedResponse:
+            "Phản hồi từ Google không đúng định dạng."
+        }
+    }
+}

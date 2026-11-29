@@ -315,9 +315,14 @@ The popup always shows the translation as returned, even when it equals the inpu
 ## Google `gtx` endpoint (unofficial, tested)
 
 ```
-GET https://translate.google.com/translate_a/single
-    ?client=gtx&sl=auto&tl=vi&dt=t&dj=1&ie=UTF-8&q=<encoded text>
+POST https://translate.google.com/translate_a/single
+     ?client=gtx&sl=auto&tl=vi&dt=t&dj=1&ie=UTF-8&oe=UTF-8
+Content-Type: application/x-www-form-urlencoded;charset=UTF-8
+
+q=<percent-encoded text>
 ```
+
+The text goes in the POST body (tested with 12,000 characters), so long selections never hit URL length limits. All other parameters stay in the query string.
 
 Send a browser-like `User-Agent` header.
 
@@ -336,7 +341,7 @@ Send a browser-like `User-Agent` header.
 | `ie=UTF-8` | input encoding |
 | `q` | text to translate |
 
-**Encoding pitfall:** `URLQueryItem` does not percent-encode `+`, and the server decodes `+` as a space ("C++" → "C  "). Encode `q` manually with an allowed set of alphanumerics plus `-._~`, or send it as a form-encoded POST body.
+**Encoding pitfall:** form decoding turns `+` into a space ("C++" → "C  "). Percent-encode `q` manually, allowing only ASCII alphanumerics plus `-._~` (so `+` → `%2B`, `&` → `%26`).
 
 Test:
 
@@ -418,7 +423,7 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 ### Limits (undocumented)
 
 - Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → fall back to `AppleTranslator`.
-- Keep `q` under ~5000 characters for GET; chunk or POST beyond that.
+- The preprocessor caps text at 5000 characters; the POST body itself accepts more.
 - Google can change the format or block it at any time → defensive parsing, clear error messages.
 - Outside the official API's ToS → personal use only.
 - Not used: `client=webapp` requires a `tk` signature computed by Google's web JS and a periodically refreshed `TKK` value, which is fragile. `gtx` with `dt=bd&dt=md&dt=ex&dt=rm` already returns the same word data (tested).
@@ -464,6 +469,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Typed errors: no network, rate limited (429 / HTML), unexpected format.
 - Unit tests with recorded JSON fixtures (sentence, paragraph, single word, `src_translit` element, garbage HTML).
 - Done when: tests pass and a CLI/debug call prints translations.
+- Status (2026-11-29): done. 13 translator tests on recorded responses pass. Live: sentence auto → vi in 562 ms; single words ("branch", "Connection") in 129–268 ms with phonetics, alternatives and definitions.
 
 **M4. Popup (MVP complete)**
 - Non-activating `NSPanel` hosting a SwiftUI view; material background, 320 pt max width, 14 pt selectable text.
