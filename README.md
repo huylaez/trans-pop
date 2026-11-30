@@ -7,6 +7,19 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
 - No third-party dependencies: Apple frameworks only.
 
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="docs/images/dictionary-take.png" width="380" alt="TransPop popup for the word “take” translated into Vietnamese, with the dictionary expanded: phonetics, speaker button, other translations and definitions">
+      <br><sub>Dictionary view for a single word (“take” → Vietnamese)</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="docs/images/settings.png" width="380" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
+      <br><sub>Settings</sub>
+    </td>
+  </tr>
+</table>
+
 ## Download
 
 **[Download TransPop.dmg](https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huylaez/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
