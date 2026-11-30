@@ -24,7 +24,7 @@ struct DictionaryView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Button(action: onCollapse) {
                     HStack(spacing: 4) {
-                        Text("Thu gọn")
+                        Text("Show less")
                         Image(systemName: "chevron.up").font(.system(size: 9, weight: .semibold))
                     }
                     .font(.system(size: 12))
@@ -58,7 +58,7 @@ struct DictionaryView: View {
 
             if !alternativeGroups.isEmpty {
                 Divider()
-                section("Bản dịch khác") {
+                section("Other translations") {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 7) {
                         ForEach(Array(alternativeGroups.flatMap(\.items).enumerated()), id: \.offset) { _, item in
                             GridRow {
@@ -77,7 +77,7 @@ struct DictionaryView: View {
 
             if !definitionGroups.isEmpty {
                 Divider()
-                section("Định nghĩa") {
+                section("Definitions") {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(definitionGroups, id: \.partOfSpeech) { group in
                             VStack(alignment: .leading, spacing: 3) {
@@ -85,16 +85,26 @@ struct DictionaryView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(Color(nsColor: .linkColor))
                                 ForEach(Array(group.items.enumerated()), id: \.offset) { _, definition in
-                                    Text(definition.gloss)
-                                        .font(.system(size: 13))
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    if let example = definition.example {
-                                        Text("“\(example)”")
-                                            .font(.system(size: 12).italic())
+                                    // One bullet per meaning; the example hangs under its gloss.
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Text("•")
+                                            .font(.system(size: 13))
                                             .foregroundStyle(.secondary)
-                                            .fixedSize(horizontal: false, vertical: true)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(definition.gloss)
+                                                .font(.system(size: 13))
+                                                .textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                            if let example = definition.example {
+                                                Text("“\(example)”")
+                                                    .font(.system(size: 12).italic())
+                                                    .foregroundStyle(.secondary)
+                                                    .fixedSize(horizontal: false, vertical: true)
+                                            }
+                                        }
                                     }
+                                    .padding(.top, 2)
                                 }
                             }
                         }

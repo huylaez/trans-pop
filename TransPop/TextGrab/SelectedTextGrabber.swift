@@ -30,9 +30,9 @@ enum TextGrabError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .accessibilityNotGranted:
-            "Cần quyền Accessibility."
+            "TransPop needs Accessibility access."
         case .secureInputActive:
-            "Không đọc được text khi đang nhập mật khẩu."
+            "Can't read text while a password field is active."
         }
     }
 }

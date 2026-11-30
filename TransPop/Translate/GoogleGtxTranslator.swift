@@ -30,8 +30,6 @@ struct GoogleGtxTranslator: Translator {
     static let endpoint = URL(string: "https://translate.google.com/translate_a/single")!
     static let userAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-    /// Language for part-of-speech labels in dictionary data.
-    static let labelLanguage = "vi"
     static let maxWordLength = 40
 
     private let client: HTTPClient
@@ -112,7 +110,9 @@ struct GoogleGtxTranslator: Translator {
         ]
         if !phoneticOnly, isSingleWord(text) {
             items += [
-                URLQueryItem(name: "hl", value: labelLanguage),
+                // Part-of-speech labels in the target language ("danh từ" when translating into
+                // Vietnamese), as Google Translate shows them; definitions stay in the source language.
+                URLQueryItem(name: "hl", value: to),
                 URLQueryItem(name: "dt", value: "bd"),
                 URLQueryItem(name: "dt", value: "md"),
                 URLQueryItem(name: "dt", value: "ex"),

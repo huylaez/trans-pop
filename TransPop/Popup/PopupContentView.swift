@@ -11,10 +11,10 @@ enum PopupState: Equatable {
 
     var text: String {
         switch self {
-        case .loading: "Đang dịch…"
+        case .loading: "Translating…"
         case .result(let translation): translation.text
         case .message(let text): text
-        case .accessibilityNeeded: "TransPop cần quyền Accessibility để đọc đoạn bạn bôi đen."
+        case .accessibilityNeeded: "TransPop needs Accessibility access to read the selected text."
         }
     }
 
@@ -31,7 +31,7 @@ enum PopupState: Equatable {
     }
 }
 
-/// A small text button under the popup text ("Từ điển ⌄", "Mở System Settings ↗").
+/// A small text button under the popup text ("Dictionary ⌄", "Open System Settings ↗").
 struct PopupLink {
     var title: String
     var symbol: String
@@ -41,14 +41,14 @@ struct PopupLink {
 
 /// Material background with rounded corners and a hairline border. Two layouts:
 /// - collapsed: a selectable, non-editable text view (scrolls once taller than allowed), plus a
-///   "Từ điển" button under it for single words with dictionary data;
+///   "Dictionary" button under it for single words with dictionary data;
 /// - expanded: the SwiftUI dictionary view.
 final class PopupContentView: NSView {
     static let maxWidth: CGFloat = 320
     static let padding = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
     static let cornerRadius: CGFloat = 10
     static let fontSize: CGFloat = 14
-    /// Gap between the translation and the "Từ điển" button.
+    /// Gap between the translation and the "Dictionary" button.
     static let buttonGap: CGFloat = 2
 
     let textView: NSTextView
@@ -56,6 +56,8 @@ final class PopupContentView: NSView {
     private let background = NSVisualEffectView()
     private let dictionaryButton = NSButton()
     private let dictionaryHost = NSHostingView(rootView: AnyView(EmptyView()))
+    /// AppKit scroll view around the dictionary: a SwiftUI ScrollView shifted and clipped the content.
+    private let dictionaryScroll = NSScrollView()
     private var linkAction: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -64,8 +66,14 @@ final class PopupContentView: NSView {
         configureBackground()
         configureTextView()
         configureDictionaryButton()
-        dictionaryHost.isHidden = true
-        background.addSubview(dictionaryHost)
+        dictionaryScroll.documentView = dictionaryHost
+        dictionaryScroll.drawsBackground = false
+        dictionaryScroll.borderType = .noBorder
+        dictionaryScroll.hasHorizontalScroller = false
+        dictionaryScroll.autohidesScrollers = true
+        dictionaryScroll.scrollerStyle = .overlay
+        dictionaryScroll.isHidden = true
+        background.addSubview(dictionaryScroll)
     }
 
     @available(*, unavailable)
@@ -76,7 +84,7 @@ final class PopupContentView: NSView {
     func apply(_ state: PopupState, maxHeight: CGFloat, link: PopupLink? = nil) -> CGSize {
         linkAction = link?.action
         if let link { configureLink(link) }
-        dictionaryHost.isHidden = true
+        dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
 
@@ -112,20 +120,21 @@ final class PopupContentView: NSView {
     func applyDictionary(_ view: DictionaryView, maxHeight: CGFloat) -> CGSize {
         scrollView.isHidden = true
         dictionaryButton.isHidden = true
-        dictionaryHost.isHidden = false
+        dictionaryScroll.isHidden = false
 
         dictionaryHost.rootView = AnyView(view)
-        var size = dictionaryHost.fittingSize
-        if size.height > maxHeight {
-            dictionaryHost.rootView = AnyView(
-                ScrollView(.vertical) { view }
-                    .frame(width: size.width, height: maxHeight)
-            )
-            size.height = maxHeight
-        }
-        size = CGSize(width: ceil(size.width), height: ceil(size.height))
-        dictionaryHost.frame = NSRect(origin: .zero, size: size)
-        return size
+        let content = dictionaryHost.fittingSize
+        let contentSize = CGSize(width: ceil(content.width), height: ceil(content.height))
+        let visibleHeight = min(contentSize.height, floor(maxHeight))
+
+        dictionaryHost.frame = NSRect(origin: .zero, size: contentSize)
+        dictionaryScroll.frame = NSRect(x: 0, y: 0, width: contentSize.width, height: visibleHeight)
+        dictionaryScroll.hasVerticalScroller = contentSize.height > visibleHeight
+        // Start at the top.
+        let top = dictionaryHost.isFlipped ? 0 : contentSize.height - visibleHeight
+        dictionaryScroll.contentView.scroll(to: NSPoint(x: 0, y: top))
+        dictionaryScroll.reflectScrolledClipView(dictionaryScroll.contentView)
+        return CGSize(width: contentSize.width, height: visibleHeight)
     }
 
     override func layout() {

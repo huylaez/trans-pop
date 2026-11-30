@@ -2,7 +2,7 @@
 
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
-- Popup shows the translation only; for a single word, a **Từ điển** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
+- Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
 - No third-party dependencies: Apple frameworks only.
@@ -76,7 +76,7 @@ On first use, choose **Grant Accessibility access…** in the menu bar menu (or 
 | Action | How |
 |---|---|
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
-| Dictionary for a word | Click **Từ điển** in the popup, or press ⌥D again while it is open |
+| Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |

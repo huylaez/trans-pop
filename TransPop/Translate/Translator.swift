@@ -55,21 +55,21 @@ nonisolated enum TranslationError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .offline:
-            "Không có kết nối mạng."
+            "You're offline."
         case .networkFailure:
-            "Không kết nối được tới Google."
+            "Couldn't reach Google."
         case .timedOut:
-            "Google không phản hồi. Thử lại sau."
+            "Google didn't respond. Try again later."
         case .rateLimited:
-            "Google đang giới hạn. Thử lại sau ít phút."
+            "Google is limiting requests. Try again in a few minutes."
         case .httpStatus(let code):
-            "Google trả về lỗi \(code)."
+            "Google returned error \(code)."
         case .unexpectedResponse:
-            "Phản hồi từ Google không đúng định dạng."
+            "Google sent an unexpected response."
         case .engineUnavailable:
-            "Chưa có gói ngôn ngữ Apple cho cặp này."
+            "Apple can't translate this language pair yet."
         case .engineFailed:
-            "Apple không dịch được đoạn này."
+            "Apple couldn't translate this text."
         }
     }
 }

@@ -218,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let via = "\(result.appName) · \(result.method.rawValue)"
                 guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
                     trace.add("\(via) · no text selected")
-                    popup.show(.message("Chưa có text nào được chọn."), anchor: .pointer(pointer))
+                    popup.show(.message("No text selected."), anchor: .pointer(pointer))
                     return
                 }
                 trace.add("\(via) · \(text.count) chars: \(text)")

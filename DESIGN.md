@@ -2,6 +2,10 @@
 
 Select text in any app → press a hotkey → a popup shows the Vietnamese translation next to the cursor.
 
+## UI language
+
+All UI text is English (popup buttons, dictionary headings, states and errors, Settings, menu). Part-of-speech labels come from Google in the target language (`hl` = `tl`, e.g. "danh từ" when translating into Vietnamese), as Google Translate shows them; definitions and examples stay in the source language. Translations are in the chosen target language.
+
 ## Logging policy
 
 Release builds print and log nothing. All diagnostics go through `AppLog` / `RequestTrace`, whose functions are empty outside `DEBUG` and never build their messages; debug-only self-tests and diagnostics are inside `#if DEBUG`. Selected text and translations are only ever printed by debug builds.
@@ -199,25 +203,25 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 
 | State | Content |
 |---|---|
-| Loading | "Đang dịch…" in secondary text color |
+| Loading | "Translating…" in secondary text color |
 | Result (sentence, paragraph) | The translation, nothing else |
-| Result (one word, dictionary data available) | The translation + a small "Từ điển ⌄" text button under it |
+| Result (one word, dictionary data available) | The translation + a small "Dictionary ⌄" text button under it |
 | Dictionary expanded | See "Dictionary view" below |
-| Error | One short line in secondary text color, e.g. "Chưa có text nào được chọn." |
+| Error | One short line in secondary text color, e.g. "No text selected." |
 
 If the fallback engine was used, the popup looks the same; it is not announced.
 
 **Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
 
 - Shown only when the selection is a single word and the response contains `dict` or `definitions`.
-- Open: click "Từ điển", or press the hotkey again while the popup is open. Close: "Thu gọn", `Esc` closes the whole popup.
-- The toggle never moves: when expanded, "Thu gọn ⌃" sits exactly where "Từ điển ⌄" was (directly under the translation), so the same click opens and closes.
+- Open: click "Dictionary", or press the hotkey again while the popup is open. Close: "Show less", `Esc` closes the whole popup.
+- The toggle never moves: when expanded, "Show less ⌃" sits exactly where "Dictionary ⌄" was (directly under the translation), so the same click opens and closes.
 - The same panel grows in place from its top-left corner: width 320 → 400 pt; scrolls past ~60% of the screen height.
 - Content, top to bottom:
-  1. Translation (14 pt, unchanged from the collapsed popup) + "Thu gọn ⌃" text button.
+  1. Translation (14 pt, unchanged from the collapsed popup) + "Show less ⌃" text button.
   2. Divider, then the source word (17 pt, semibold) · phonetics (`həˈlō`) · a small speaker button.
-  3. "Bản dịch khác": one row per term: term · part of speech · back-translations as small chips.
-  4. "Định nghĩa": grouped by part of speech: gloss + one example in italics.
+  3. "Other translations": one row per term: term · part of speech · back-translations as small chips.
+  4. "Definitions": grouped by part of speech; each meaning is a bullet point with its gloss and one example in italics.
 - Speaker (dictionary view only): plays Google's voice from the unofficial `translate_tts` endpoint (`?ie=UTF-8&client=gtx&tl=<lang>&q=<word>`, no key or signature, an MP3 of a few KB, tested 2026-11-30), kept in memory only while it plays — no cache, nothing on disk. If Google can't be reached or answers anything but audio, the macOS system voice for the language reads it (`AVSpeechSynthesizer`, offline). Clicking again while loading or speaking stops.
 - Left out on purpose: tabs, star, share, frequency bars.
 - The dictionary data is fetched in the same request as the translation (no second round trip), so expanding is instant.
@@ -318,7 +322,7 @@ Two independent choices in Settings:
 - Toggle off → the primary engine's error is shown directly.
 - Fallback use is not announced in the popup.
 
-**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Từ điển" button. Sentences never contact the dictionary engine.
+**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Dictionary" button. Sentences never contact the dictionary engine.
 
 Later: official Google Cloud Translation API, or an LLM.
 
@@ -376,7 +380,7 @@ Send a browser-like `User-Agent` header.
 | `dt=md` | English definitions with one example each (single-word only) |
 | `dt=ex` | example sentences (single-word only) |
 | `dt=rm` | phonetics / transliteration (`sentences[].src_translit`) |
-| `hl=vi` | UI language: makes part-of-speech labels Vietnamese ("danh từ", "động từ") |
+| `hl` | UI language of the labels; TransPop sends the target language, so part-of-speech labels match it ("danh từ" for `vi`, "名詞" for `ja`) |
 | `dj=1` | return a keyed JSON object instead of nested arrays |
 | `ie=UTF-8` | input encoding |
 | `q` | text to translate |
@@ -402,7 +406,7 @@ curl -s -A "Mozilla/5.0" "https://translate.google.com/translate_a/single?client
 }
 ```
 
-Single word, `dt=t&dt=bd&dt=md&dt=ex&dt=rm&hl=vi&q=hello` (actual, trimmed):
+Single word, `dt=t&dt=bd&dt=md&dt=ex&dt=rm&hl=vi&q=hello` (labels in Vietnamese because of `hl=vi`) (actual, trimmed):
 
 ```json
 {
@@ -507,7 +511,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 
 **M3. Google translator**
 - `Translator` protocol, `Translation` / `WordInfo` models.
-- `GoogleGtxTranslator`: `dj=1`, manual `q` encoding, browser User-Agent, 6 s timeout, cancellation, defensive `Decodable`; single-word requests add `dt=bd&dt=md&dt=ex&dt=rm&hl=vi`.
+- `GoogleGtxTranslator`: `dj=1`, manual `q` encoding, browser User-Agent, 6 s timeout, cancellation, defensive `Decodable`; single-word requests add `dt=bd&dt=md&dt=ex&dt=rm&hl=<target>`.
 - Typed errors: no network, rate limited (429 / HTML), unexpected format.
 - Unit tests with recorded JSON fixtures (sentence, paragraph, single word, `src_translit` element, garbage HTML).
 - Done when: tests pass and a CLI/debug call prints translations.
@@ -520,8 +524,8 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Done when: select → ⌥D → translation appears next to the pointer in all M2 apps, in light and dark mode, also over a full-screen app.
 
 **M5. Single-word dictionary view**
-- "Từ điển ⌄" only when the selection is one word and `dict` / `definitions` exist.
-- Expanded view (320 → 400 pt, grows from the top-left, scrolls past ~60% screen height); "Thu gọn ⌃" in the same spot; hotkey again toggles.
+- "Dictionary ⌄" only when the selection is one word and `dict` / `definitions` exist.
+- Expanded view (320 → 400 pt, grows from the top-left, scrolls past ~60% screen height); "Show less ⌃" in the same spot; hotkey again toggles.
 - Speaker button: `AVSpeechSynthesizer` with a voice for the source language; click again stops.
 - Done when: "hello" shows phonetics, other translations and definitions as in the mockup.
 - Status (2026-11-29): implemented (SwiftUI `DictionaryView` hosted in the popup, `AVSpeechSynthesizer` speaker, hotkey toggles). Layout checked with a debug snapshot (`--selftest-popup <word> --expanded --snapshot <png>`); live check pending.
@@ -544,7 +548,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 
 **M8. Hardening**
 - Long text: selections up to 20,000 characters (was 5,000) are split by `TextChunker` at paragraph/sentence boundaries into pieces of ≤ 4,500 characters, translated one at a time and joined with paragraph breaks kept.
-- Missing Accessibility access: the popup says so and offers "Mở System Settings ↗" instead of a bare error.
+- Missing Accessibility access: the popup says so and offers "Open System Settings ↗" instead of a bare error.
 - Debug builds log why Accessibility gave no text (focused role, AXSelectedText / text-marker results, menu-bar Copy lookup) to investigate apps like Safari.
 - Multi-monitor and Spaces checks, permission-revoked-while-running, secure-input error text.
 - Manual test pass over the problem-app list in 2.1.

@@ -107,13 +107,13 @@ final class PopupController {
 
     private func link(for state: PopupState) -> PopupLink? {
         if state == .accessibilityNeeded {
-            return PopupLink(title: "Mở System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open Accessibility settings") { [weak self] in
+            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open Accessibility settings") { [weak self] in
                 self?.close()
                 AccessibilityPermission.requestAccess()
             }
         }
         if state.word != nil {
-            return PopupLink(title: "Từ điển", symbol: "chevron.down", accessibilityLabel: "Show dictionary") { [weak self] in
+            return PopupLink(title: "Dictionary", symbol: "chevron.down", accessibilityLabel: "Show dictionary") { [weak self] in
                 self?.toggleDictionary()
             }
         }
