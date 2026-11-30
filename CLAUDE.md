@@ -1,0 +1,40 @@
+# TransPop
+
+macOS menu bar app: select text, press ⌥D, a popup shows the translation (dictionary view for single words). Swift 6, AppKit + SwiftUI, macOS 26+.
+
+## DESIGN.md
+
+`DESIGN.md` is the source of truth for how the app works and why: text grabbing order, clipboard rules, popup and settings behavior, engines and fallback, direction rules, Google endpoint details, measurements and known limitations.
+
+- Read the relevant section before changing behavior.
+- Decisions recorded there were made deliberately (often after measuring); don't reverse one without asking.
+- Update it in the same change when behavior or a decision changes.
+
+## Commands
+
+```bash
+# Build / test
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -derivedDataPath build/DerivedData build
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
+
+# Install for daily use
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Release -derivedDataPath build/DerivedData build
+ditto build/DerivedData/Build/Products/Release/TransPop.app /Applications/TransPop.app
+
+# Release package (always ad-hoc signed)
+scripts/make-dmg.sh
+```
+
+Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`.
+
+## Rules
+
+- No third-party dependencies (no packages, no copied code). Apple frameworks only.
+- Don't name other apps, projects or libraries in docs as references.
+- Everything written to files (code, comments, docs, commits) is in English; the app UI is English too.
+- Release builds print and log nothing: use `AppLog` / `RequestTrace`, never `print` or `Logger` directly.
+- Never set accessibility switches on other apps (`AXEnhancedUserInterface`, `AXManualAccessibility`); they cost the target app CPU/RAM.
+- Keep the Google session at TLS 1.2 (TLS 1.3 from an app bundle gets HTTP 429).
+- Published builds must not carry a developer identity: only `scripts/make-dmg.sh` produces release dmgs.
+- Signing for local builds comes from the git-ignored `Config/Signing.local.xcconfig`; never commit a team ID.
+- Add or update unit tests with behavior changes.
