@@ -137,6 +137,16 @@ final class PopupContentView: NSView {
         return CGSize(width: contentSize.width, height: visibleHeight)
     }
 
+    #if DEBUG
+    /// Snapshots can't capture the blurred material; draw a solid light fill instead while one is taken.
+    func useSolidBackgroundForSnapshot(_ solid: Bool) {
+        background.state = solid ? .inactive : .active
+        background.material = solid ? .windowBackground : .popover
+        background.layer?.backgroundColor = solid ? NSColor(calibratedWhite: 0.975, alpha: 1).cgColor : nil
+        background.display()
+    }
+    #endif
+
     override func layout() {
         super.layout()
         background.frame = bounds

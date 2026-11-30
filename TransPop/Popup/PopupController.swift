@@ -67,7 +67,10 @@ final class PopupController {
     /// Writes the popup's content to a PNG (layout check without screen recording permission).
     func writeSnapshot(to url: URL) {
         guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        // The blurred material can't be captured; paint the light tint it shows over a white page.
+        content.useSolidBackgroundForSnapshot(true)
         view.cacheDisplay(in: view.bounds, to: rep)
+        content.useSolidBackgroundForSnapshot(false)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
     #endif

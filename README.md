@@ -7,18 +7,15 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
 - No third-party dependencies: Apple frameworks only.
 
-<table>
-  <tr>
-    <td align="center" valign="top">
-      <img src="docs/images/dictionary-take.png" width="380" alt="TransPop popup for the word “take” translated into Vietnamese, with the dictionary expanded: phonetics, speaker button, other translations and definitions">
-      <br><sub>Dictionary view for a single word (“take” → Vietnamese)</sub>
-    </td>
-    <td align="center" valign="top">
-      <img src="docs/images/settings.png" width="380" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
-      <br><sub>Settings</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/dictionary-scene.png" width="720" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
+  <br><sub>Select a word, press ⌥D: translation and dictionary right under the selection</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
+  <br><sub>Settings</sub>
+</p>
 
 ## Download
 
@@ -138,6 +135,8 @@ DESIGN.md       design document
 ```bash
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 ```
+
+README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`.
 
 Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`.
 
