@@ -22,7 +22,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 **[Download TransPop.dmg](https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huylaez/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
-2. Open TransPop from Applications. The app isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
+2. Open TransPop from Applications. The app is signed ad hoc and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
 3. Click the speech-bubble icon in the menu bar → **Grant Accessibility access…** and enable TransPop.
 4. Select text anywhere and press **⌥D**.
 
@@ -54,6 +54,8 @@ open build/DerivedData/Build/Products/Debug/TransPop.app
 ```bash
 scripts/make-dmg.sh   # builds Release and writes build/TransPop.dmg
 ```
+
+The packaged app is always signed ad hoc, so no developer Apple ID or team ID ends up in a published build; the script refuses to package an app that carries one.
 
 ### Install for everyday use
 
@@ -145,3 +147,7 @@ Debug builds also accept launch arguments for checks without selecting text, e.g
 - Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
 - Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
 - Requests to the Google endpoint use TLS 1.2: from an app bundle over TLS 1.3 they get HTTP 429.
+
+## License
+
+[GPL-3.0](LICENSE)
