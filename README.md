@@ -1,0 +1,107 @@
+# TransPop
+
+A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
+
+- Popup shows the translation only; for a single word, a **Từ điển** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
+- Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
+- Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
+- No third-party dependencies: Apple frameworks only.
+
+## Requirements
+
+- macOS 26 or later (tested on macOS 27)
+- Xcode 27 to build
+- Accessibility permission (to read the selected text in other apps)
+
+## Build and run
+
+```bash
+git clone git@github.com:huylaez/trans-pop.git
+cd trans-pop
+open TransPop.xcodeproj
+```
+
+Run the **TransPop** scheme. The app has no Dock icon; look for the speech-bubble icon in the menu bar.
+
+From the command line:
+
+```bash
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -derivedDataPath build/DerivedData build
+open build/DerivedData/Build/Products/Debug/TransPop.app
+```
+
+### Code signing
+
+The project builds out of the box with ad-hoc signing. With ad-hoc signing macOS treats every rebuild as a new app, so the Accessibility permission has to be granted again after each build. To avoid that, sign with your own Apple Development certificate:
+
+```bash
+cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
+```
+
+Then set `DEVELOPMENT_TEAM` in `Config/Signing.local.xcconfig` to your team ID (Xcode → Settings → Accounts). That file is git-ignored; no team ID is committed.
+
+### Accessibility permission
+
+On first use, choose **Grant Accessibility access…** in the menu bar menu (or **Open System Settings** in the popup) and enable TransPop in System Settings → Privacy & Security → Accessibility.
+
+## Usage
+
+| Action | How |
+|---|---|
+| Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
+| Dictionary for a word | Click **Từ điển** in the popup, or press ⌥D again while it is open |
+| Hear the pronunciation | Speaker button in the dictionary view |
+| Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
+| Close the popup | Esc, or click anywhere else |
+| Settings | Menu → Settings… (⌘,) |
+
+Settings: shortcut, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login.
+
+## How it works
+
+1. **Hotkey**: Carbon `RegisterEventHotKey`.
+2. **Selected text**, in this order:
+   1. Accessibility (`AXSelectedText`, or the text-marker range in web views): no clipboard involved.
+   2. Pressing the app's own **Edit → Copy** menu item through Accessibility.
+   3. A synthesized ⌘C.
+
+   Steps 2 and 3 back up the clipboard first and restore it afterwards when it is safe to do so.
+3. **Translation** through `TranslationService`: picks the direction (From / Into / Reverse), the engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
+4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
+
+The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
+
+### Engines and privacy
+
+- **Google** uses the unofficial `translate.google.com/translate_a/single?client=gtx` endpoint (no API key). It can rate-limit or change without notice; personal use only. The selected text is sent to Google.
+- **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
+- Dictionary data (single words) always comes from Google.
+
+## Project layout
+
+```
+TransPop/
+  App/          app delegate, menu bar item, Accessibility permission
+  Trigger/      global hotkey and shortcut model
+  TextGrab/     reading the selection, clipboard backup/restore, text cleanup
+  Translate/    engines, direction rules, language detection, chunking, cache
+  Popup/        popup panel, placement, dictionary view, speech
+  Settings/     settings model, Settings window, language picker, shortcut recorder
+TransPopTests/  unit tests (Swift Testing)
+Config/         signing settings
+DESIGN.md       design document
+```
+
+## Tests
+
+```bash
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
+```
+
+Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`.
+
+## Known limitations
+
+- Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
+- Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
+- Requests to the Google endpoint use TLS 1.2: from an app bundle over TLS 1.3 they get HTTP 429.
