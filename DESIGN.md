@@ -218,7 +218,7 @@ If the fallback engine was used, the popup looks the same; it is not announced.
   2. Divider, then the source word (17 pt, semibold) · phonetics (`həˈlō`) · a small speaker button.
   3. "Bản dịch khác": one row per term: term · part of speech · back-translations as small chips.
   4. "Định nghĩa": grouped by part of speech: gloss + one example in italics.
-- Speaker (dictionary view only): reads the source word with `AVSpeechSynthesizer` using a voice for the detected source language (offline, no extra request). Clicking again while speaking stops it. Not using Google's `translate_tts` endpoint: it needs the same `tk` signature as `client=webapp`.
+- Speaker (dictionary view only): plays Google's voice from the unofficial `translate_tts` endpoint (`?ie=UTF-8&client=gtx&tl=<lang>&q=<word>`, no key or signature, an MP3 of a few KB, tested 2026-11-30), kept in memory only while it plays — no cache, nothing on disk. If Google can't be reached or answers anything but audio, the macOS system voice for the language reads it (`AVSpeechSynthesizer`, offline). Clicking again while loading or speaking stops.
 - Left out on purpose: tabs, star, share, frequency bars.
 - The dictionary data is fetched in the same request as the translation (no second round trip), so expanding is instant.
 
