@@ -1,5 +1,4 @@
 import ApplicationServices
-import OSLog
 
 /// Reads the selected text of the focused element through Accessibility, without touching the clipboard.
 ///
@@ -8,14 +7,14 @@ import OSLog
 /// tree for as long as they run, which costs CPU and memory for an occasionally used tool.
 /// Apps that don't expose their selection fall back to the Copy menu item and the pointer anchor.
 struct AXSelectionReader {
-    private let logger = Logger(subsystem: "local.transpop.TransPop", category: "textgrab")
+    private let log = AppLog(category: "textgrab")
 
     /// The focused UI element of the app, or nil when Accessibility can't reach it.
     func focusedElement(in appElement: AXUIElement) -> AXUIElement? {
         do {
             return try appElement.element(kAXFocusedUIElementAttribute)
         } catch {
-            logger.debug("Focused element unavailable: \(String(describing: error), privacy: .public)")
+            log.info("Focused element unavailable: \(String(describing: error))")
             return nil
         }
     }

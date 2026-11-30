@@ -1,6 +1,5 @@
 import AppKit
 import Carbon.HIToolbox
-import OSLog
 
 /// What a grab attempt found, and how.
 struct GrabResult {
@@ -44,7 +43,7 @@ final class SelectedTextGrabber: TextGrabber {
     private let menuCopy = MenuCopyAction()
     private let keyCopy = KeyCopyAction()
     private let pasteboardGuard = PasteboardGuard()
-    private let logger = Logger(subsystem: "local.transpop.TransPop", category: "textgrab")
+    private let log = AppLog(category: "textgrab")
 
     private static let safariBundleID = "com.apple.Safari"
 
@@ -65,7 +64,7 @@ final class SelectedTextGrabber: TextGrabber {
         var bounds = selectionBounds(of: focused)
 
         if let text {
-            logger.notice("Got selection via Accessibility")
+            log.info("Got selection via Accessibility")
             return GrabResult(text: text, method: .accessibility, appName: appName, selectionBounds: bounds)
         }
 
@@ -80,11 +79,11 @@ final class SelectedTextGrabber: TextGrabber {
             let text = await pasteboardGuard.copiedText(timeout: timeout) {
                 try menuCopy.press(item)
             }
-            logger.notice("Menu Copy returned \(text == nil ? "nothing" : "text", privacy: .public)")
+            log.info("Menu Copy returned \(text == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
             return GrabResult(text: text, method: .menuCopy, appName: appName, selectionBounds: bounds)
         case .disabled:
-            logger.notice("Copy menu item is disabled: no selection")
+            log.info("Copy menu item is disabled: no selection")
             return GrabResult(text: nil, method: .menuCopyDisabled, appName: appName)
         case .notFound:
             guard !IsSecureEventInputEnabled() else { throw TextGrabError.secureInputActive }
@@ -92,7 +91,7 @@ final class SelectedTextGrabber: TextGrabber {
             let text = await pasteboardGuard.copiedText(timeout: timeout) {
                 keyCopy.postCommandC()
             }
-            logger.notice("Simulated ⌘C returned \(text == nil ? "nothing" : "text", privacy: .public)")
+            log.info("Simulated ⌘C returned \(text == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
             return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds)
         }

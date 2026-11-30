@@ -1,5 +1,4 @@
 import AppKit
-import OSLog
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -12,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.run()
     }
 
-    private let logger = Logger(subsystem: "local.transpop.TransPop", category: "app")
+    private let log = AppLog(category: "app")
     private let shortcutStore = ShortcutStore()
     private let settings = AppSettings()
     private var statusMenu: StatusMenuController?
@@ -173,18 +172,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try registerHotKey(shortcut)
             shortcutStore.registrationNote = nil
-            logger.notice("Registered hotkey \(shortcut.displayString, privacy: .public)")
+            log.info("Registered hotkey \(shortcut.displayString)")
         } catch {
-            logger.error("Failed to register \(shortcut.displayString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            log.error("Failed to register \(shortcut.displayString): \(error.localizedDescription)")
             guard shortcut == .default else { return }
             do {
                 try registerHotKey(.fallback)
                 settings.shortcut = .fallback
                 shortcutStore.registrationNote = "\(Shortcut.default.displayString) could not be registered on this macOS version, so \(Shortcut.fallback.displayString) is used instead."
 
-                logger.notice("Registered fallback hotkey \(Shortcut.fallback.displayString, privacy: .public)")
+                log.info("Registered fallback hotkey \(Shortcut.fallback.displayString)")
             } catch {
-                logger.error("Failed to register fallback hotkey: \(error.localizedDescription, privacy: .public)")
+                log.error("Failed to register fallback hotkey: \(error.localizedDescription)")
             }
         }
     }
@@ -193,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Entry point for a translation request: grab the selection, show the popup, translate.
     private func translateSelection(source: String) {
-        logger.notice("Translate selection triggered from \(source, privacy: .public)")
+        log.info("Translate selection triggered from \(source)")
         // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
         // means clicking elsewhere, which closes the popup first.
         if source == "hotkey", popup.canToggleDictionary {
@@ -209,26 +208,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         currentTask = Task { [textGrabber, service, popup] in
             let clock = ContinuousClock()
             let started = clock.now
-            var lines: [String] = []
+            let trace = RequestTrace(prefix: source)
             var anchor = PopupAnchor.pointer(pointer)
-            defer {
-                if !lines.isEmpty {
-                    print(lines.map { "[\(source)] \($0)" }.joined(separator: "\n"))
-                    fflush(stdout)
-                }
-            }
+            defer { trace.flush() }
             do {
                 let result = try await textGrabber.grab()
                 try Task.checkCancellation()
                 let grabbed = clock.now
                 let via = "\(result.appName) · \(result.method.rawValue)"
                 guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
-                    lines.append("\(via) · no text selected")
+                    trace.add("\(via) · no text selected")
                     popup.show(.message("Chưa có text nào được chọn."), anchor: .pointer(pointer))
                     return
                 }
-                lines.append("\(via) · \(text.count) chars: \(text)")
-                lines.append("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
+                trace.add("\(via) · \(text.count) chars: \(text)")
+                trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
                 anchor = result.selectionBounds.map { .selection($0, pointer: pointer) } ?? .pointer(pointer)
                 popup.show(.loading, anchor: anchor)
 
@@ -237,13 +231,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let translation = outcome.translation
                 popup.update(.result(translation))
                 let engine = outcome.engine.rawValue + (outcome.usedFallback ? " (fallback)" : "")
-                lines.append("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
-                lines.append("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
+                trace.add("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
+                trace.add("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
             } catch is CancellationError {
                 // A newer request replaced this one.
-                lines.removeAll()
+                trace.discard()
             } catch {
-                lines.append("Failed: \(error.localizedDescription)")
+                trace.add("Failed: \(error.localizedDescription)")
                 let state: PopupState = (error as? TextGrabError) == .accessibilityNotGranted
                     ? .accessibilityNeeded
                     : .message(error.localizedDescription)

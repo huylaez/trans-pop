@@ -1,5 +1,4 @@
 import ApplicationServices
-import OSLog
 
 /// Finds and presses the frontmost app's own "Copy" menu item through Accessibility.
 ///
@@ -20,7 +19,7 @@ struct MenuCopyAction {
     private static let preferredMenuIndex = 3
     private static let copySelector = "copy:"
 
-    private let logger = Logger(subsystem: "local.transpop.TransPop", category: "textgrab")
+    private let log = AppLog(category: "textgrab")
 
     func lookup(in appElement: AXUIElement) -> Lookup {
         guard let menuBar = try? appElement.element(kAXMenuBarAttribute) else {
@@ -32,7 +31,7 @@ struct MenuCopyAction {
         for index in Self.searchOrder(count: topItems.count) {
             if let item = copyItem(under: topItems[index]) {
                 let enabled = (try? item.bool(kAXEnabledAttribute)) ?? true
-                logger.debug("Copy item found in menu \(index), enabled: \(enabled)")
+                log.info("Copy item found in menu \(index), enabled: \(enabled)")
                 return enabled ? .found(item) : .disabled
             }
         }

@@ -30,6 +30,18 @@ xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -de
 open build/DerivedData/Build/Products/Debug/TransPop.app
 ```
 
+### Install for everyday use
+
+Build the Release configuration and copy it to Applications (Release builds print and log nothing):
+
+```bash
+xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Release -derivedDataPath build/DerivedData build
+ditto build/DerivedData/Build/Products/Release/TransPop.app /Applications/TransPop.app
+open /Applications/TransPop.app
+```
+
+Then turn on **Launch at login** in Settings.
+
 ### Code signing
 
 The project builds out of the box with ad-hoc signing. With ad-hoc signing macOS treats every rebuild as a new app, so the Accessibility permission has to be granted again after each build. To avoid that, sign with your own Apple Development certificate:

@@ -1,5 +1,4 @@
 import AppKit
-import OSLog
 
 /// Owns the menu bar icon and its menu.
 final class StatusMenuController: NSObject, NSMenuDelegate {
@@ -10,7 +9,6 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let translateItem = NSMenuItem()
     private let onTranslate: () -> Void
     private let onSettings: () -> Void
-    private let logger = Logger(subsystem: "local.transpop.TransPop", category: "menu")
 
     init(onTranslate: @escaping () -> Void, onSettings: @escaping () -> Void) {
         self.onTranslate = onTranslate

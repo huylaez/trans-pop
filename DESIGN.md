@@ -2,6 +2,10 @@
 
 Select text in any app → press a hotkey → a popup shows the Vietnamese translation next to the cursor.
 
+## Logging policy
+
+Release builds print and log nothing. All diagnostics go through `AppLog` / `RequestTrace`, whose functions are empty outside `DEBUG` and never build their messages; debug-only self-tests and diagnostics are inside `#if DEBUG`. Selected text and translations are only ever printed by debug builds.
+
 ## Dependency policy
 
 **No third-party dependencies.** No Swift packages, CocoaPods, Carthage, vendored libraries or code copied from other projects. Use Apple frameworks only (AppKit, SwiftUI, ApplicationServices, CoreGraphics, Carbon HIToolbox for hotkeys, NaturalLanguage, Translation, AVFoundation, ServiceManagement). If something seems to need a library, write the small piece in-house or ask first.
