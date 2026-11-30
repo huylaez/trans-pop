@@ -181,7 +181,7 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 - Trim whitespace; ignore empty results.
 - **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, and re-join hyphenated words split across lines.
-- Text longer than ~5000 characters: split on sentence boundaries (`NLTokenizer(unit: .sentence)`) and translate in chunks, or POST.
+- Text up to 20,000 characters; above 4,500 it is translated in pieces split on paragraph/sentence boundaries (`TextChunker`, `NLTokenizer(unit: .sentence)`).
 
 ### 4. Popup
 
@@ -461,7 +461,7 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 - **TLS 1.3 from app bundles is blocked.** On macOS 27 (tested 2026-11-29), any request to the gtx endpoint from a process inside a `.app` bundle over TLS 1.3 gets HTTP 429 with Google's "unusual traffic" page, while the byte-identical request from a command-line tool (same IP, same headers) or from the app over TLS 1.2 gets 200. The session is therefore capped at TLS 1.2 (`tlsMaximumSupportedProtocolVersion = .TLSv12`). If Google starts blocking that too, the other engine takes over (see "Engines").
 
 - Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → the other engine takes over (see "Engines").
-- The preprocessor caps text at 5000 characters; the POST body itself accepts more.
+- The preprocessor caps text at 20,000 characters; longer selections are sent in pieces of ≤ 4,500 characters.
 - Google can change the format or block it at any time → defensive parsing, clear error messages.
 - Outside the official API's ToS → personal use only.
 - Not used: `client=webapp` requires a `tk` signature computed by Google's web JS and a periodically refreshed `TKK` value, which is fragile. `gtx` with `dt=bd&dt=md&dt=ex&dt=rm` already returns the same word data (tested).
@@ -499,7 +499,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Done when: the hotkey logs the right text in Notes, Safari, Chrome, VS Code, Terminal, Preview (PDF), and the clipboard is unchanged afterwards.
 - Status (2026-11-29): Notes (Accessibility, 21 ms), Chrome (menu Copy, 29 ms), Warp (menu Copy, 18 ms), Safari (simulated ⌘C, 183 ms) and the no-selection case all returned the right result, and the clipboard was restored to its state at hotkey time. VS Code and Preview not tested yet.
 - Known limitation: apps with copy-on-select (e.g. some terminals) already overwrite the clipboard when the user selects text, before the hotkey. TransPop restores the clipboard to its state at hotkey time, so it cannot bring back what was there before the selection. Expected; no workaround planned.
-- Open: in Safari both Accessibility and the menu lookup missed, so it fell through to simulated ⌘C; investigate (possibly menus built lazily until opened).
+- Safari (fixed in M8): `NSRunningApplication.processIdentifier` was -1 for Safari, so the app element built from it was invalid (`kAXErrorInvalidUIElement`, 0 menus) and grabbing fell through to simulated ⌘C. Now the grabber falls back to the system-wide focused application (`AXUIElementCreateSystemWide` → `kAXFocusedApplicationAttribute`); Safari then reads the selection and its bounds through Accessibility.
 
 **M3. Google translator**
 - `Translator` protocol, `Translation` / `WordInfo` models.
@@ -539,7 +539,9 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.
 
 **M8. Hardening**
-- Long text: sentence chunking above ~5000 characters.
+- Long text: selections up to 20,000 characters (was 5,000) are split by `TextChunker` at paragraph/sentence boundaries into pieces of ≤ 4,500 characters, translated one at a time and joined with paragraph breaks kept.
+- Missing Accessibility access: the popup says so and offers "Mở System Settings ↗" instead of a bare error.
+- Debug builds log why Accessibility gave no text (focused role, AXSelectedText / text-marker results, menu-bar Copy lookup) to investigate apps like Safari.
 - Multi-monitor and Spaces checks, permission-revoked-while-running, secure-input error text.
 - Manual test pass over the problem-app list in 2.1.
 

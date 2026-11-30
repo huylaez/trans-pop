@@ -83,6 +83,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // `--selftest-popup-permission --snapshot <png>` shows the "Accessibility needed" popup.
+        if CommandLine.arguments.contains("--selftest-popup-permission"), let screen = NSScreen.main {
+            popup.show(.accessibilityNeeded, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
+               CommandLine.arguments.indices.contains(pathIndex + 1) {
+                Task { [popup] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
+                }
+            }
+        }
         // `--selftest-popup <word>` shows the popup for a word in the middle of the main screen,
         // with the dictionary expanded, to check the layout without selecting text.
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup"),
@@ -233,10 +244,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lines.removeAll()
             } catch {
                 lines.append("Failed: \(error.localizedDescription)")
+                let state: PopupState = (error as? TextGrabError) == .accessibilityNotGranted
+                    ? .accessibilityNeeded
+                    : .message(error.localizedDescription)
                 if popup.isVisible {
-                    popup.update(.message(error.localizedDescription))
+                    popup.update(state)
                 } else {
-                    popup.show(.message(error.localizedDescription), anchor: anchor)
+                    popup.show(state, anchor: anchor)
                 }
             }
         }

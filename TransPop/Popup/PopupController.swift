@@ -96,14 +96,28 @@ final class PopupController {
             )
             size = content.applyDictionary(view, maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction)
         } else {
-            let showDictionary: (() -> Void)? = state.word == nil ? nil : { [weak self] in self?.toggleDictionary() }
-            size = content.apply(state, maxHeight: visibleFrame.height * Self.maxHeightFraction, onShowDictionary: showDictionary)
+            size = content.apply(state, maxHeight: visibleFrame.height * Self.maxHeightFraction, link: link(for: state))
         }
 
         let frame = PopupPlacement.frame(anchor: anchor, size: size, visibleFrame: visibleFrame)
         panel.setFrame(frame, display: true)
         content.layoutSubtreeIfNeeded()
         panel.invalidateShadow()
+    }
+
+    private func link(for state: PopupState) -> PopupLink? {
+        if state == .accessibilityNeeded {
+            return PopupLink(title: "Mở System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open Accessibility settings") { [weak self] in
+                self?.close()
+                AccessibilityPermission.requestAccess()
+            }
+        }
+        if state.word != nil {
+            return PopupLink(title: "Từ điển", symbol: "chevron.down", accessibilityLabel: "Show dictionary") { [weak self] in
+                self?.toggleDictionary()
+            }
+        }
+        return nil
     }
 
     /// Copies the selection inside the popup, or the whole translation when nothing is selected.

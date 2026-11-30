@@ -2,7 +2,8 @@ import Foundation
 
 /// Cleans grabbed text before translation.
 nonisolated enum TextPreprocessor {
-    static let maxLength = 5000
+    /// Longer selections are cut; up to this length they are translated in pieces (see `TextChunker`).
+    static let maxLength = 20_000
 
     /// Returns nil when nothing translatable is left.
     static func prepare(_ raw: String) -> String? {

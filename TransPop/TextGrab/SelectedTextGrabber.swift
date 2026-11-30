@@ -56,7 +56,7 @@ final class SelectedTextGrabber: TextGrabber {
         }
         let appName = app.localizedName ?? app.bundleIdentifier ?? "unknown app"
 
-        let appElement = AXUIElement.application(pid: app.processIdentifier)
+        let appElement = Self.accessibleAppElement(pid: app.processIdentifier)
         appElement.setMessagingTimeout(0.5)
 
         let focused = axReader.focusedElement(in: appElement)
@@ -70,8 +70,12 @@ final class SelectedTextGrabber: TextGrabber {
         }
 
         let timeout: Duration = app.bundleIdentifier == Self.safariBundleID ? .milliseconds(400) : .milliseconds(200)
+        let lookup = menuCopy.lookup(in: appElement)
+        #if DEBUG
+        Self.logDiagnostics(appName: appName, appElement: appElement, focused: focused, lookup: lookup)
+        #endif
 
-        switch menuCopy.lookup(in: appElement) {
+        switch lookup {
         case .found(let item):
             let text = await pasteboardGuard.copiedText(timeout: timeout) {
                 try menuCopy.press(item)
@@ -93,6 +97,60 @@ final class SelectedTextGrabber: TextGrabber {
             return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds)
         }
     }
+
+    /// The app's Accessibility element. For some apps `NSRunningApplication` reports no pid
+    /// (Safari on macOS 27 gives -1), so the element built from it is invalid
+    /// (`kAXErrorInvalidUIElement`); the system-wide focused application works then.
+    private static func accessibleAppElement(pid: pid_t) -> AXUIElement {
+        let byPID = AXUIElement.application(pid: pid)
+        if pid > 0, (try? byPID.rawValue(of: kAXRoleAttribute)) != nil {
+            return byPID
+        }
+        let systemWide = AXUIElementCreateSystemWide()
+        systemWide.setMessagingTimeout(0.5)
+        if let focusedApp = try? systemWide.element(kAXFocusedApplicationAttribute) {
+            var focusedPID: pid_t = 0
+            AXUIElementGetPid(focusedApp, &focusedPID)
+            #if DEBUG
+            print("[grab] app element by pid failed; system-wide focused app pid \(focusedPID) (frontmost \(pid))")
+            #endif
+            return focusedApp
+        }
+        return byPID
+    }
+
+    #if DEBUG
+    /// Why Accessibility didn't give the text, and what the menu lookup found (debug builds only).
+    private static func logDiagnostics(appName: String, appElement: AXUIElement, focused: AXUIElement?, lookup: MenuCopyAction.Lookup) {
+        func describe(_ attribute: String, of element: AXUIElement) -> String {
+            do {
+                guard let value = try element.rawValue(of: attribute) else { return "no value" }
+                if let string = value as? String { return "\"\(string.prefix(40))\" (\(string.count) chars)" }
+                return String(describing: CFCopyTypeIDDescription(CFGetTypeID(value)) ?? "?" as CFString)
+            } catch {
+                return "\(error)"
+            }
+        }
+        var lines = ["[grab] \(appName): Accessibility gave no text"]
+        if let focused {
+            lines.append("  focused role: \(describe(kAXRoleAttribute, of: focused)), subrole: \(describe(kAXSubroleAttribute, of: focused))")
+            lines.append("  AXSelectedText: \(describe(kAXSelectedTextAttribute, of: focused))")
+            lines.append("  AXSelectedTextMarkerRange: \(describe("AXSelectedTextMarkerRange", of: focused))")
+        } else {
+            lines.append("  focused element: \(describe(kAXFocusedUIElementAttribute, of: appElement))")
+        }
+        let menuBar = (try? appElement.element(kAXMenuBarAttribute)) ?? nil
+        let topMenus = menuBar.flatMap { try? $0.elements(kAXChildrenAttribute) }?.count ?? 0
+        let lookupText: String = switch lookup {
+        case .found: "found, enabled"
+        case .disabled: "found, disabled"
+        case .notFound: "not found"
+        }
+        lines.append("  menu bar: \(topMenus) top-level menus · Copy item \(lookupText)")
+        print(lines.joined(separator: "\n"))
+        fflush(stdout)
+    }
+    #endif
 
     private func selectionBounds(of focused: AXUIElement?) -> CGRect? {
         focused.flatMap(axReader.selectionBounds(of:)).flatMap(Self.appKitRect(fromAXRect:))

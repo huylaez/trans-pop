@@ -34,7 +34,7 @@ struct TranslationService {
         if let cached = cache?.value(for: key) {
             return cached
         }
-        let outcome = try await translateUncached(text, preferences: preferences)
+        let outcome = try await translateInPieces(text, preferences: preferences)
         if Self.isCacheable(outcome, text: text) {
             cache?.insert(outcome, for: key)
         }
@@ -47,6 +47,41 @@ struct TranslationService {
         if outcome.usedFallback { return false }
         if GoogleGtxTranslator.isSingleWord(text), outcome.translation.word == nil { return false }
         return true
+    }
+
+    /// Long text is translated piece by piece (one request at a time, to stay below rate limits)
+    /// and joined; short text goes through in one request.
+    private func translateInPieces(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
+        let pieces = TextChunker.chunks(text)
+        guard pieces.count > 1 else { return try await translateUncached(text, preferences: preferences) }
+
+        var translated: [String] = []
+        var engines: Set<TranslationEngineKind> = []
+        var usedFallback = false
+        var detectedSource: String?
+        for piece in pieces {
+            try Task.checkCancellation()
+            let outcome = try await translateUncached(piece, preferences: preferences)
+            translated.append(Self.joinable(outcome.translation.text, after: piece))
+            engines.insert(outcome.engine)
+            usedFallback = usedFallback || outcome.usedFallback
+            detectedSource = detectedSource ?? outcome.translation.detectedSource
+        }
+        let engine = engines.count == 1 ? engines.first! : preferences.engine.other
+        return TranslationOutcome(
+            translation: Translation(text: translated.joined().trimmingCharacters(in: .whitespacesAndNewlines), detectedSource: detectedSource, word: nil),
+            engine: engine,
+            usedFallback: usedFallback
+        )
+    }
+
+    /// Engines trim trailing whitespace; put back the piece's paragraph break or space so the
+    /// joined translation keeps its paragraphs.
+    static func joinable(_ translation: String, after piece: String) -> String {
+        let trimmed = translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        if piece.hasSuffix("\n\n") { return trimmed + "\n\n" }
+        if piece.hasSuffix("\n") { return trimmed + "\n" }
+        return trimmed + " "
     }
 
     private func translateUncached(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {

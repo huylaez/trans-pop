@@ -6,12 +6,15 @@ enum PopupState: Equatable {
     case loading
     case result(Translation)
     case message(String)
+    /// Text can't be read without Accessibility access; shown with a button that opens System Settings.
+    case accessibilityNeeded
 
     var text: String {
         switch self {
         case .loading: "Đang dịch…"
         case .result(let translation): translation.text
         case .message(let text): text
+        case .accessibilityNeeded: "TransPop cần quyền Accessibility để đọc đoạn bạn bôi đen."
         }
     }
 
@@ -26,6 +29,14 @@ enum PopupState: Equatable {
         if case .result = self { return false }
         return true
     }
+}
+
+/// A small text button under the popup text ("Từ điển ⌄", "Mở System Settings ↗").
+struct PopupLink {
+    var title: String
+    var symbol: String
+    var accessibilityLabel: String
+    var action: () -> Void
 }
 
 /// Material background with rounded corners and a hairline border. Two layouts:
@@ -45,7 +56,7 @@ final class PopupContentView: NSView {
     private let background = NSVisualEffectView()
     private let dictionaryButton = NSButton()
     private let dictionaryHost = NSHostingView(rootView: AnyView(EmptyView()))
-    private var onShowDictionary: (() -> Void)?
+    private var linkAction: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
         textView = NSTextView(frame: .zero)
@@ -61,9 +72,10 @@ final class PopupContentView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// Shows the collapsed layout for `state` and returns the size the popup needs, capped at `maxHeight`.
-    /// - Parameter onShowDictionary: When non-nil, a "Từ điển" button is shown under the text.
-    func apply(_ state: PopupState, maxHeight: CGFloat, onShowDictionary: (() -> Void)? = nil) -> CGSize {
-        self.onShowDictionary = onShowDictionary
+    /// - Parameter link: When non-nil, a small text button is shown under the text.
+    func apply(_ state: PopupState, maxHeight: CGFloat, link: PopupLink? = nil) -> CGSize {
+        linkAction = link?.action
+        if let link { configureLink(link) }
         dictionaryHost.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
@@ -72,7 +84,7 @@ final class PopupContentView: NSView {
         textView.textStorage?.setAttributedString(NSAttributedString(string: state.text, attributes: Self.attributes(color: color)))
         textView.setSelectedRange(NSRange(location: 0, length: 0))
 
-        let showsButton = onShowDictionary != nil
+        let showsButton = link != nil
         dictionaryButton.isHidden = !showsButton
         let buttonSize = showsButton ? dictionaryButton.fittingSize : .zero
         let buttonBlock = showsButton ? buttonSize.height + Self.buttonGap : 0
@@ -168,23 +180,26 @@ final class PopupContentView: NSView {
     private func configureDictionaryButton() {
         dictionaryButton.isBordered = false
         dictionaryButton.setButtonType(.momentaryChange)
-        dictionaryButton.attributedTitle = NSAttributedString(string: "Từ điển", attributes: [
-            .font: NSFont.systemFont(ofSize: 12),
-            .foregroundColor: NSColor.linkColor,
-        ])
-        dictionaryButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
         dictionaryButton.imagePosition = .imageTrailing
         dictionaryButton.contentTintColor = .linkColor
-        dictionaryButton.setAccessibilityLabel("Show dictionary")
         dictionaryButton.target = self
         dictionaryButton.action = #selector(showDictionary)
         dictionaryButton.isHidden = true
         background.addSubview(dictionaryButton)
     }
 
+    private func configureLink(_ link: PopupLink) {
+        dictionaryButton.attributedTitle = NSAttributedString(string: link.title, attributes: [
+            .font: NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.linkColor,
+        ])
+        dictionaryButton.image = NSImage(systemSymbolName: link.symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        dictionaryButton.setAccessibilityLabel(link.accessibilityLabel)
+    }
+
     @objc private func showDictionary() {
-        onShowDictionary?()
+        linkAction?()
     }
 
     private func measuredTextSize() -> CGSize {
