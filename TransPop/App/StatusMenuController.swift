@@ -9,10 +9,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantAccessSeparator = NSMenuItem.separator()
     private let translateItem = NSMenuItem()
     private let onTranslate: () -> Void
+    private let onSettings: () -> Void
     private let logger = Logger(subsystem: "local.transpop.TransPop", category: "menu")
 
-    init(onTranslate: @escaping () -> Void) {
+    init(onTranslate: @escaping () -> Void, onSettings: @escaping () -> Void) {
         self.onTranslate = onTranslate
+        self.onSettings = onSettings
         super.init()
         configureButton()
         buildMenu()
@@ -83,8 +85,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        // The Settings window arrives in M6.
-        logger.info("Settings requested (not implemented yet)")
+        onSettings()
     }
 
     @objc private func quit() {

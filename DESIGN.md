@@ -232,10 +232,10 @@ Visual rules:
 | Section | Row | Control |
 |---|---|---|
 | Shortcut | Translate selection | In-house `ShortcutRecorder` (default `⌥D`) |
-| Translation | Translate from | Pop-up: Detect language (default) / English / Vietnamese / … |
-| | Translate into | Pop-up: Vietnamese (default) / English / … (no "Detect language") |
+| Translation | Translate from | Searchable list: Detect language (default) + 33 languages |
+| | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
 | | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
-| Engines | Translation engine | Pop-up: **Google** (default) / **Apple (on-device)**; Apple listed only per "Engines" availability rules |
+| Engines | Translation engine | Pop-up: **Google** (default) / **Apple**; Apple listed only per "Engines" availability rules |
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
 | | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
 | General | Launch at login | Toggle (`SMAppService`) |
@@ -291,14 +291,14 @@ Two independent choices in Settings:
 - **Translation engine:** `GoogleGtxTranslator` (default) or `AppleTranslator`.
 - **Dictionary engine:** Google only for now (the same gtx request with `dt=bd/md/ex/rm`). Kept as its own setting so other dictionary sources can be added later.
 
-`AppleTranslator`: Apple `Translation` framework, on-device and free. Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`).
+`AppleTranslator`: Apple `Translation` framework, free. Observed 2026-11-30 on macOS 27: `LanguageAvailability` reported every pair among the six languages (plus German and Hindi) as `installed`, although System Settings → General → Language & Region → Translation Languages listed those languages as available for download; with the network off and fallback disabled, Apple still translated en → vi and en → ja. So the system provides translation models by some other means, and `LanguageAvailability` (not that list) is the source of truth. The UI calls the engine just "Apple". Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`).
 
 **Availability of Apple** (`LanguageAvailability().status(from:to:)`), checked when From/Into change, when Settings opens, and at launch:
 
 | Status for the pair | In the Translation engine menu |
 |---|---|
-| `installed` | "Apple (on-device)", selectable |
-| `supported` (not downloaded) | "Apple (on-device) · needs download", disabled, with a hint and a link to System Settings → General → Language & Region → Translation Languages. TransPop doesn't download packs itself (the download prompt needs a SwiftUI-presented session) |
+| `installed` | "Apple", selectable |
+| `supported` (not downloaded; in practice only seen with On-Device Mode on) | "Apple · needs download", disabled, with a hint and a link to System Settings → General → Language & Region → Translation Languages. TransPop doesn't download packs itself (the download prompt needs a SwiftUI-presented session) |
 | `unsupported` | not listed |
 
 - From = Detect language: Apple is offered when at least one installed pair translates into the target language. At translation time the source is detected locally (`NLLanguageRecognizer`); if that pair isn't installed, this counts as an Apple failure (→ fallback).
@@ -322,6 +322,12 @@ Extras:
 - **Direction rules:** see below.
 - **LRU cache** (e.g. 200 entries) keyed by `(text, sl, tl)` to reduce requests and rate limiting.
 - Request timeout ~6 s.
+
+### Languages
+
+33 common languages (`Language`), sorted by English name in the pickers: every language Apple's Translation framework supports (ar, da, de, en, es, fi, fr, he, hi, id, it, ja, ko, ms, nb, nl, pl, pt, ru, sv, th, tr, uk, vi, zh-Hans, zh-Hant) plus cs, el, fil, hu, km, lo, ro (Google only). Raw values are Google codes; Apple / NaturalLanguage identifiers differ for a few (`zh-CN` ↔ `zh-Hans`, `zh-TW` ↔ `zh-Hant`, `iw` ↔ `he`, `tl` ↔ `fil`, `no` ↔ `nb`).
+
+Pickers are buttons that open a popover with a search field. Search matches the English name, the language's own name ("Tiếng Việt", "日本語") and the code, ignoring case and accents; Return picks the first match.
 
 ### Direction rules (From / Into / Reverse)
 
@@ -522,7 +528,8 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Persist in `UserDefaults`.
 - `DirectionResolver`: no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
 - Unit tests for the resolver (each row of "Direction rules") and for engine selection / fallback with stub engines.
-- Done when: all mockup states of the Settings boards can be reproduced, the popup follows them, and with Wi-Fi off (pack installed) the popup still translates through Apple.
+- Done when: all mockup states of the Settings boards can be reproduced, the popup follows them, and with Google failing (e.g. Wi-Fi off with On-Device Mode on and the languages downloaded) the popup still translates through Apple.
+- Status (2026-11-30): implemented (`AppSettings`, `SettingsView` + `ShortcutRecorderView`, `AppleTranslator`, `LanguageDetector`, `DirectionResolver`, `TranslationService`); 27 new unit tests. Settings layout checked with a debug snapshot (`--selftest-settings --snapshot <png>`); live check pending.
 
 **M7. Cache**
 - LRU cache (~200 entries) keyed by `(engine, text, sl, tl)`.

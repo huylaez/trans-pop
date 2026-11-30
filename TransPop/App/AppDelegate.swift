@@ -14,10 +14,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let logger = Logger(subsystem: "local.transpop.TransPop", category: "app")
     private let shortcutStore = ShortcutStore()
+    private let settings = AppSettings()
     private var statusMenu: StatusMenuController?
     private let textGrabber: TextGrabber = SelectedTextGrabber()
     private let translator: Translator = GoogleGtxTranslator()
+    private let apple = AppleTranslator()
+    private lazy var service = TranslationService(google: translator, apple: apple)
     private let popup = PopupController()
+    private let settingsWindow = SettingsWindowController()
     private var currentTask: Task<Void, Never>?
 
     private var isRunningUnitTests: Bool {
@@ -27,11 +31,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The app is the test host; don't grab the hotkey or add a menu bar icon during tests.
         guard !isRunningUnitTests else { return }
-        let statusMenu = StatusMenuController(onTranslate: { [weak self] in
-            self?.translateSelection(source: "menu")
-        })
+        let statusMenu = StatusMenuController(
+            onTranslate: { [weak self] in self?.translateSelection(source: "menu") },
+            onSettings: { [weak self] in self?.openSettings() }
+        )
         self.statusMenu = statusMenu
         registerHotKey()
+        Task { await checkAppleStillAvailable() }
 
         #if DEBUG
         // `open TransPop.app --args --selftest-translate` translates a fixed word at launch,
@@ -46,6 +52,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         print("[selftest] \(word) failed: \(error)")
                     }
                     fflush(stdout)
+                }
+            }
+        }
+        // `--selftest-settings --snapshot <png>` opens Settings and saves a picture of it.
+        if CommandLine.arguments.contains("--selftest-settings") {
+            openSettings()
+            if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
+               CommandLine.arguments.indices.contains(pathIndex + 1) {
+                Task { [settingsWindow] in
+                    try? await Task.sleep(for: .milliseconds(800))
+                    settingsWindow.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
                 }
             }
         }
@@ -74,26 +91,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyCenter.shared.unregister()
     }
 
-    /// Registers the saved shortcut. If the default ⌥D is rejected by the system,
+    // MARK: - Settings
+
+    private func openSettings() {
+        settingsWindow.show(SettingsView(
+            settings: settings,
+            apple: apple,
+            onShortcutChange: { [weak self] shortcut in self?.changeShortcut(to: shortcut) },
+            onShortcutRecording: { [weak self] recording in self?.pauseHotKey(recording) }
+        ))
+    }
+
+    /// Registers `shortcut`; on failure keeps the current one. Returns an error message for Settings.
+    private func changeShortcut(to shortcut: Shortcut) -> String? {
+        let previous = settings.shortcut
+        do {
+            try registerHotKey(shortcut)
+        } catch {
+            try? registerHotKey(previous)
+            return error.localizedDescription
+        }
+        shortcutStore.save(shortcut)
+        shortcutStore.registrationNote = nil
+        settings.shortcut = shortcut
+        return nil
+    }
+
+    /// While the recorder listens, the current hotkey must not fire.
+    private func pauseHotKey(_ paused: Bool) {
+        if paused {
+            HotKeyCenter.shared.unregister()
+        } else {
+            try? registerHotKey(settings.shortcut)
+        }
+    }
+
+    /// Apple may have been chosen earlier and its language pack removed since.
+    private func checkAppleStillAvailable() async {
+        let preferences = settings.preferences
+        guard preferences.engine == .apple else { return }
+        if await apple.availability(from: preferences.source, to: preferences.target) != .installed {
+            settings.fallBackToGoogle(
+                reason: "Apple isn't available for \(preferences.source.displayName) → \(preferences.target.displayName), so Google is used."
+            )
+        }
+    }
+
+    // MARK: - Hotkey
+
+    private func registerHotKey(_ shortcut: Shortcut) throws {
+        try HotKeyCenter.shared.register(shortcut) { [weak self] in
+            self?.translateSelection(source: "hotkey")
+        }
+        statusMenu?.updateShortcut(shortcut)
+    }
+
+    /// Registers the saved shortcut at launch. If the default ⌥D is rejected by the system,
     /// falls back to ⌃⌥D and remembers why, so Settings can show the reason later.
     private func registerHotKey() {
-        let shortcut = shortcutStore.load()
+        let shortcut = settings.shortcut
         do {
-            try HotKeyCenter.shared.register(shortcut) { [weak self] in
-                self?.translateSelection(source: "hotkey")
-            }
-            statusMenu?.updateShortcut(shortcut)
+            try registerHotKey(shortcut)
             shortcutStore.registrationNote = nil
             logger.notice("Registered hotkey \(shortcut.displayString, privacy: .public)")
         } catch {
             logger.error("Failed to register \(shortcut.displayString, privacy: .public): \(error.localizedDescription, privacy: .public)")
             guard shortcut == .default else { return }
             do {
-                try HotKeyCenter.shared.register(.fallback) { [weak self] in
-                    self?.translateSelection(source: "hotkey")
-                }
+                try registerHotKey(.fallback)
+                settings.shortcut = .fallback
                 shortcutStore.registrationNote = "\(Shortcut.default.displayString) could not be registered on this macOS version, so \(Shortcut.fallback.displayString) is used instead."
-                statusMenu?.updateShortcut(.fallback)
+
                 logger.notice("Registered fallback hotkey \(Shortcut.fallback.displayString, privacy: .public)")
             } catch {
                 logger.error("Failed to register fallback hotkey: \(error.localizedDescription, privacy: .public)")
@@ -101,8 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - Translation
+
     /// Entry point for a translation request: grab the selection, show the popup, translate.
-    /// Direction is fixed to auto → Vietnamese until Settings (M6).
     private func translateSelection(source: String) {
         logger.notice("Translate selection triggered from \(source, privacy: .public)")
         // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
@@ -116,7 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.close()
         let pointer = NSEvent.mouseLocation
 
-        currentTask = Task { [textGrabber, translator, popup] in
+        let preferences = settings.preferences
+        currentTask = Task { [textGrabber, service, popup] in
             let clock = ContinuousClock()
             let started = clock.now
             var lines: [String] = []
@@ -142,10 +212,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 anchor = result.selectionBounds.map { .selection($0, pointer: pointer) } ?? .pointer(pointer)
                 popup.show(.loading, anchor: anchor)
 
-                let translation = try await translator.translate(text, from: "auto", to: "vi")
+                let outcome = try await service.translate(text, preferences: preferences)
                 try Task.checkCancellation()
+                let translation = outcome.translation
                 popup.update(.result(translation))
-                lines.append("→ [\(translation.detectedSource ?? "?") → vi] \(translation.text)")
+                let engine = outcome.engine.rawValue + (outcome.usedFallback ? " (fallback)" : "")
+                lines.append("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
                 lines.append("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
             } catch is CancellationError {
                 // A newer request replaced this one.

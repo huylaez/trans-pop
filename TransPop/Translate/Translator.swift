@@ -46,6 +46,10 @@ nonisolated enum TranslationError: LocalizedError, Equatable {
     case rateLimited
     case httpStatus(Int)
     case unexpectedResponse
+    /// Apple's language pack for the pair isn't installed (or the pair isn't supported).
+    case engineUnavailable
+    /// Apple's translation failed for another reason.
+    case engineFailed
 
     /// Short, user-facing messages for the popup.
     var errorDescription: String? {
@@ -62,6 +66,10 @@ nonisolated enum TranslationError: LocalizedError, Equatable {
             "Google trả về lỗi \(code)."
         case .unexpectedResponse:
             "Phản hồi từ Google không đúng định dạng."
+        case .engineUnavailable:
+            "Chưa có gói ngôn ngữ Apple cho cặp này."
+        case .engineFailed:
+            "Apple không dịch được đoạn này."
         }
     }
 }

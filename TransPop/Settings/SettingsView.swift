@@ -1,0 +1,173 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+/// The Settings window content (see the "Settings window" mockup).
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+    let apple: AppleTranslating
+    let onShortcutChange: (Shortcut) -> String?
+    let onShortcutRecording: (Bool) -> Void
+
+    @State private var appleAvailability: AppleAvailability = .unsupported
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var launchAtLoginError: String?
+    @State private var accessibilityGranted = AccessibilityPermission.isTrusted
+
+    private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
+
+    private var preferences: TranslationPreferences { settings.preferences }
+
+    var body: some View {
+        Form {
+            Section("Shortcut") {
+                LabeledContent("Translate selection") {
+                    ShortcutRecorderView(shortcut: settings.shortcut, onChange: onShortcutChange, onRecordingChange: onShortcutRecording)
+                }
+            }
+
+            Section("Translation") {
+                LanguagePicker(title: "Translate from", selection: preferences.source, includesDetect: true) { choice in
+                    settings.setSource(choice)
+                }
+                LanguagePicker(title: "Translate into", selection: .language(preferences.target), includesDetect: false) { choice in
+                    if let language = choice.language { settings.setTarget(language) }
+                }
+                Toggle(isOn: Binding(get: { preferences.reverse && preferences.source != .auto }, set: settings.setReverse)) {
+                    Text("Reverse when text is in \(preferences.target.displayName)")
+                    Text(reverseSubtitle)
+                }
+                .disabled(preferences.source == .auto)
+            }
+
+            Section("Engines") {
+                Picker(selection: Binding(get: { preferences.engine }, set: settings.setEngine)) {
+                    Text(TranslationEngineKind.google.displayName).tag(TranslationEngineKind.google)
+                    switch appleAvailability {
+                    case .installed:
+                        Text(TranslationEngineKind.apple.displayName).tag(TranslationEngineKind.apple)
+                    case .needsDownload:
+                        Text("\(TranslationEngineKind.apple.displayName) · needs download")
+                            .tag(TranslationEngineKind.apple)
+                            .selectionDisabled()
+                    case .unsupported:
+                        EmptyView()
+                    }
+                } label: {
+                    Text("Translation engine")
+                    if let note = engineHint {
+                        Text(note)
+                    }
+                }
+                if appleAvailability == .needsDownload {
+                    Button("Open Translation Languages…") {
+                        NSWorkspace.shared.open(Self.translationLanguagesURL)
+                    }
+                }
+                Picker(selection: Binding(get: { preferences.dictionaryEngine }, set: settings.setDictionaryEngine)) {
+                    ForEach(DictionaryEngineKind.allCases, id: \.self) { engine in
+                        Text(engine.displayName).tag(engine)
+                    }
+                } label: {
+                    Text("Dictionary engine")
+                    Text("Used for single words.")
+                }
+                Toggle(isOn: Binding(get: { preferences.fallbackEnabled }, set: settings.setFallbackEnabled)) {
+                    Text("Use the other engine when one fails")
+                    Text("For example, when Google is rate-limited or you are offline.")
+                }
+            }
+
+            Section("General") {
+                Toggle(isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin)) {
+                    Text("Launch at login")
+                    if let launchAtLoginError {
+                        Text(launchAtLoginError)
+                    }
+                }
+                LabeledContent("Accessibility access") {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(accessibilityGranted ? Color.green : Color.orange)
+                                .frame(width: 8, height: 8)
+                            Text(accessibilityGranted ? "Granted" : "Not granted")
+                        }
+                        Button("Open System Settings") {
+                            AccessibilityPermission.requestAccess()
+                        }
+                    }
+                }
+            }
+
+            Section {
+                HStack {
+                    Text("TransPop \(Self.version)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit TransPop") { NSApp.terminate(nil) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
+        .task(id: availabilityKey) { await refreshAppleAvailability() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accessibilityGranted = AccessibilityPermission.isTrusted
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+            Task { await refreshAppleAvailability() }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private var availabilityKey: String {
+        "\(preferences.source.storageValue)→\(preferences.target.rawValue)"
+    }
+
+    private var reverseSubtitle: String {
+        guard let from = preferences.source.language else {
+            return "Choose a language in “Translate from” to use this."
+        }
+        return "Translates \(preferences.target.displayName) → \(from.displayName) instead."
+    }
+
+    private var engineHint: String? {
+        if let note = settings.engineNote { return note }
+        if appleAvailability == .needsDownload {
+            return "To use Apple, download the languages in System Settings → General → Language & Region → Translation Languages."
+        }
+        return nil
+    }
+
+    /// Re-checks Apple for the current pair, and switches back to Google if Apple was chosen but isn't installed.
+    private func refreshAppleAvailability() async {
+        let availability = await apple.availability(from: preferences.source, to: preferences.target)
+        appleAvailability = availability
+        if preferences.engine == .apple, availability != .installed {
+            settings.fallBackToGoogle(
+                reason: "Apple isn't available for \(preferences.source.displayName) → \(preferences.target.displayName), so Google is used."
+            )
+        }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError = "Couldn't change this: \(error.localizedDescription)"
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    private static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+    }
+}
