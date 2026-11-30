@@ -143,6 +143,7 @@ Press the app's own Copy menu item through AX instead of synthesizing keys. This
    - restore if the clipboard became effectively empty (app copied an empty selection and wiped it);
    - otherwise another app wrote something meaningful meanwhile (e.g. a screenshot tool) → leave it alone.
 6. When restoring, add the `org.nspasteboard.TransientType` marker so clipboard managers do not record it.
+7. Images: when an item has both PNG and TIFF (screenshots, copied images), back up only the PNG and restore TIFF through a data provider that converts on demand. The TIFF is uncompressed (≈56 MB for a 5K screenshot); copying it made one grab peak at ≈230 MB, PNG-only stays at ≈4 MB (measured 2026-11-30).
 
 #### Permissions & edge cases
 
@@ -293,7 +294,7 @@ Two independent choices in Settings:
 
 `AppleTranslator`: Apple `Translation` framework, free. Observed 2026-11-30 on macOS 27: `LanguageAvailability` reported every pair among the six languages (plus German and Hindi) as `installed`, although System Settings → General → Language & Region → Translation Languages listed those languages as available for download; with the network off and fallback disabled, Apple still translated en → vi and en → ja. So the system provides translation models by some other means, and `LanguageAvailability` (not that list) is the source of truth. The UI calls the engine just "Apple". Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`).
 
-**Availability of Apple** (`LanguageAvailability().status(from:to:)`), checked when From/Into change, when Settings opens, and at launch:
+**Availability of Apple** (`LanguageAvailability().status(from:to:)`), checked when From/Into change and when Settings opens (not at launch). Each check costs ~10–25 ms, so results are remembered for the session and forgotten when Settings opens or an Apple translation fails. With From = Detect language, a translation detects the language first and checks only that pair; it scans all installed sources only when detection is unsure:
 
 | Status for the pair | In the Translation engine menu |
 |---|---|
@@ -320,7 +321,7 @@ Later: official Google Cloud Translation API, or an LLM.
 Extras:
 
 - **Direction rules:** see below.
-- **LRU cache** (e.g. 200 entries) keyed by `(text, sl, tl)` to reduce requests and rate limiting.
+- **LRU cache** (50 entries, see M7) to reduce requests and rate limiting.
 - Request timeout ~6 s.
 
 ### Languages
@@ -532,8 +533,10 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Status (2026-11-30): implemented (`AppSettings`, `SettingsView` + `ShortcutRecorderView`, `AppleTranslator`, `LanguageDetector`, `DirectionResolver`, `TranslationService`); 27 new unit tests. Settings layout checked with a debug snapshot (`--selftest-settings --snapshot <png>`); live check pending.
 
 **M7. Cache**
-- LRU cache (~200 entries) keyed by `(engine, text, sl, tl)`.
+- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, Reverse, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
+- Not cached: failures, answers from the fallback engine (so the primary is tried again next time), and single words whose dictionary data didn't arrive.
 - Done when: repeating a lookup returns instantly without a network request.
+- Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.
 
 **M8. Hardening**
 - Long text: sentence chunking above ~5000 characters.

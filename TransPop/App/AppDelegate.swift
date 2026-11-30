@@ -37,9 +37,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         self.statusMenu = statusMenu
         registerHotKey()
-        Task { await checkAppleStillAvailable() }
 
         #if DEBUG
+        // `--selftest-service <text>` translates through TranslationService with the saved settings
+        // (override one with e.g. `-translation.engine apple`), to measure a full translation.
+        if let index = CommandLine.arguments.firstIndex(of: "--selftest-service"),
+           CommandLine.arguments.indices.contains(index + 1) {
+            let text = CommandLine.arguments[index + 1]
+            let preferences = settings.preferences
+            Task { [service] in
+                do {
+                    let started = ContinuousClock.now
+                    let outcome = try await service.translate(text, preferences: preferences)
+                    let elapsed = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds]))
+                    print("[selftest] \(outcome.engine.rawValue) in \(elapsed): \(text) → \(outcome.translation.text)")
+                } catch {
+                    print("[selftest] failed: \(error)")
+                }
+                fflush(stdout)
+            }
+        }
         // `open TransPop.app --args --selftest-translate` translates a fixed word at launch,
         // to check the network path of the app process without a key press.
         if CommandLine.arguments.contains("--selftest-translate") {
@@ -93,7 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Settings
 
+    /// Opening Settings re-checks Apple's language packs (they may have changed since the last check);
+    /// nothing is checked at launch.
     private func openSettings() {
+        apple.invalidateAvailability()
         settingsWindow.show(SettingsView(
             settings: settings,
             apple: apple,
@@ -123,17 +143,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HotKeyCenter.shared.unregister()
         } else {
             try? registerHotKey(settings.shortcut)
-        }
-    }
-
-    /// Apple may have been chosen earlier and its language pack removed since.
-    private func checkAppleStillAvailable() async {
-        let preferences = settings.preferences
-        guard preferences.engine == .apple else { return }
-        if await apple.availability(from: preferences.source, to: preferences.target) != .installed {
-            settings.fallBackToGoogle(
-                reason: "Apple isn't available for \(preferences.source.displayName) → \(preferences.target.displayName), so Google is used."
-            )
         }
     }
 

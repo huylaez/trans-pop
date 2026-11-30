@@ -14,18 +14,42 @@ struct TranslationService {
     let google: Translator
     let apple: AppleTranslating
     let detector: LanguageDetecting
+    let cache: TranslationCache?
 
     init(
         google: Translator = GoogleGtxTranslator(),
         apple: AppleTranslating = AppleTranslator(),
-        detector: LanguageDetecting = LanguageDetector()
+        detector: LanguageDetecting = LanguageDetector(),
+        cache: TranslationCache? = TranslationCache()
     ) {
         self.google = google
         self.apple = apple
         self.detector = detector
+        self.cache = cache
     }
 
+    /// Returns a cached result for the same text and settings when there is one.
     func translate(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
+        let key = TranslationCache.Key(text: text, preferences: preferences)
+        if let cached = cache?.value(for: key) {
+            return cached
+        }
+        let outcome = try await translateUncached(text, preferences: preferences)
+        if Self.isCacheable(outcome, text: text) {
+            cache?.insert(outcome, for: key)
+        }
+        return outcome
+    }
+
+    /// Fallback answers aren't cached, so the primary engine is tried again next time; neither are
+    /// single words whose dictionary data didn't arrive (it may have been a temporary failure).
+    static func isCacheable(_ outcome: TranslationOutcome, text: String) -> Bool {
+        if outcome.usedFallback { return false }
+        if GoogleGtxTranslator.isSingleWord(text), outcome.translation.word == nil { return false }
+        return true
+    }
+
+    private func translateUncached(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
         let primary = preferences.engine
         do {
             return TranslationOutcome(translation: try await run(primary, text, preferences), engine: primary, usedFallback: false)
@@ -102,11 +126,18 @@ struct TranslationService {
             return detected == into ? (into, from) : (from, into)
         }
 
+        // Detect first and check only that pair; scan every installed source only when unsure.
+        if let detected = detector.detect(text) {
+            if detected == into { return (into, into) }
+            guard await apple.availability(from: detected, to: into) == .installed else {
+                throw TranslationError.engineUnavailable
+            }
+            return (detected, into)
+        }
         let installed = await apple.installedSources(into: into)
-        let detected = detector.detect(text)
-        if detected == into { return (into, into) }
-        if let detected, installed.contains(detected) { return (detected, into) }
-        if detected == nil, let guess = detector.bestGuess(text, among: installed) { return (guess, into) }
-        throw TranslationError.engineUnavailable
+        guard let guess = detector.bestGuess(text, among: installed) else {
+            throw TranslationError.engineUnavailable
+        }
+        return (guess, into)
     }
 }

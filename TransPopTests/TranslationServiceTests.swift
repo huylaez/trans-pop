@@ -21,13 +21,20 @@ final class StubApple: AppleTranslating {
     var installed: Set<String>
     var calls: [(text: String, from: Language, to: Language)] = []
     var failure: TranslationError?
+    private(set) var availabilityChecks = 0
+    private(set) var invalidations = 0
 
     init(installed: [(Language, Language)] = [(.english, .vietnamese)]) {
         self.installed = Set(installed.map { "\($0.0.rawValue)>\($0.1.rawValue)" })
     }
 
+    func invalidateAvailability() {
+        invalidations += 1
+    }
+
     func availability(from source: Language, to target: Language) async -> AppleAvailability {
-        installed.contains("\(source.rawValue)>\(target.rawValue)") ? .installed : .needsDownload
+        availabilityChecks += 1
+        return installed.contains("\(source.rawValue)>\(target.rawValue)") ? .installed : .needsDownload
     }
 
     func translate(_ text: String, from source: Language, to target: Language) async throws -> Translation {
@@ -93,6 +100,26 @@ struct TranslationServiceTests {
         _ = try await TranslationService(google: googleAnswering(), apple: apple, detector: StubDetector(detected: nil))
             .translate("chat", preferences: preferences)
         #expect(apple.calls.first?.from == .english)
+    }
+
+    @Test func appleWithConfidentDetectionChecksOnlyThatPair() async throws {
+        let apple = StubApple(installed: [(.english, .vietnamese)])
+        let preferences = TranslationPreferences(source: .auto, target: .vietnamese, engine: .apple)
+        let outcome = try await TranslationService(google: googleAnswering(), apple: apple, detector: StubDetector(detected: .english))
+            .translate("The cache is invalidated whenever the schema changes.", preferences: preferences)
+        #expect(outcome.engine == .apple)
+        // One check in the service, one in the translator before translating; no scan of all languages.
+        #expect(apple.availabilityChecks <= 2)
+    }
+
+    @Test func appleWithDetectedButMissingPairFallsBackToGoogle() async throws {
+        let apple = StubApple(installed: [(.english, .vietnamese)])
+        let preferences = TranslationPreferences(source: .auto, target: .vietnamese, engine: .apple)
+        let outcome = try await TranslationService(google: googleAnswering(), apple: apple, detector: StubDetector(detected: .japanese))
+            .translate("キャッシュは無効になります", preferences: preferences)
+        #expect(outcome.engine == .google)
+        #expect(outcome.usedFallback)
+        #expect(apple.calls.isEmpty)
     }
 
     @Test func appleReturnsTextAlreadyInTheTargetLanguageAsIs() async throws {

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// The settings a translation needs, as a value (safe to hand to async work).
-nonisolated struct TranslationPreferences: Equatable, Sendable {
+nonisolated struct TranslationPreferences: Hashable, Sendable {
     var source: SourceLanguage = .auto
     var target: Language = .vietnamese
     var reverse = false

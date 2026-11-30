@@ -77,6 +77,28 @@ struct PasteboardGuardTests {
         #expect(pasteboard.data(forType: .png) == Data([0x89, 0x50, 0x4E, 0x47]))
     }
 
+    @Test func imageClipboardKeepsPNGAndProvidesTIFFOnDemand() async throws {
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 32, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        pasteboard.clearContents()
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        item.setData(try #require(rep.tiffRepresentation), forType: .tiff)
+        pasteboard.writeObjects([item])
+
+        let guardian = makeGuard()
+        _ = await guardian.copiedText(timeout: .milliseconds(100)) {
+            write("selected text")
+        }
+        #expect(pasteboard.data(forType: .png) == png)
+        let tiff = try #require(pasteboard.data(forType: .tiff))
+        #expect(NSBitmapImageRep(data: tiff)?.pixelsWide == 64)
+        withExtendedLifetime(guardian) {}
+    }
+
     @Test func emptyOriginalStaysEmpty() async {
         pasteboard.clearContents()
         let text = await makeGuard().copiedText(timeout: .milliseconds(100)) {

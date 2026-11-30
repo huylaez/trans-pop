@@ -11,6 +11,8 @@ nonisolated enum AppleAvailability: Equatable, Sendable {
 protocol AppleTranslating {
     func availability(from source: Language, to target: Language) async -> AppleAvailability
     func translate(_ text: String, from source: Language, to target: Language) async throws -> Translation
+    /// Forget remembered availability, e.g. when Settings opens (packs may have changed).
+    func invalidateAvailability()
 }
 
 extension AppleTranslating {
@@ -46,14 +48,29 @@ extension AppleTranslating {
 /// `LanguageAvailability` can report a pair as installed even when System Settings → Translation
 /// Languages lists those languages as downloadable, and such pairs do translate with the network
 /// off (observed 2026-11-30); trust `LanguageAvailability`, not that list.
+///
+/// Each status check costs ~10–25 ms, so results are remembered for the session (packs rarely
+/// change) and forgotten when Settings opens or a translation fails.
 struct AppleTranslator: AppleTranslating {
+    private let store = AvailabilityStore()
+
     func availability(from source: Language, to target: Language) async -> AppleAvailability {
-        switch await LanguageAvailability().status(from: source.localeLanguage, to: target.localeLanguage) {
-        case .installed: .installed
-        case .supported: .needsDownload
-        case .unsupported: .unsupported
-        @unknown default: .unsupported
+        if let known = store.value(source, target) {
+            return known
         }
+        let availability: AppleAvailability =
+            switch await LanguageAvailability().status(from: source.localeLanguage, to: target.localeLanguage) {
+            case .installed: .installed
+            case .supported: .needsDownload
+            case .unsupported: .unsupported
+            @unknown default: .unsupported
+            }
+        store.set(availability, source, target)
+        return availability
+    }
+
+    func invalidateAvailability() {
+        store.removeAll()
     }
 
     func translate(_ text: String, from source: Language, to target: Language) async throws -> Translation {
@@ -67,7 +84,30 @@ struct AppleTranslator: AppleTranslating {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            // The remembered status may be stale (pack removed); check again next time.
+            store.removeAll()
             throw TranslationError.engineFailed
         }
+    }
+}
+
+/// Remembered availability per pair, for the session.
+private final class AvailabilityStore {
+    private var values: [String: AppleAvailability] = [:]
+
+    func value(_ source: Language, _ target: Language) -> AppleAvailability? {
+        values[key(source, target)]
+    }
+
+    func set(_ availability: AppleAvailability, _ source: Language, _ target: Language) {
+        values[key(source, target)] = availability
+    }
+
+    func removeAll() {
+        values.removeAll()
+    }
+
+    private func key(_ source: Language, _ target: Language) -> String {
+        "\(source.rawValue)>\(target.rawValue)"
     }
 }

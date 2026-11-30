@@ -75,27 +75,48 @@ final class PasteboardGuard {
 
     // MARK: - Snapshot
 
-    private typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
+    /// One clipboard item's data by type. When an item has both PNG and TIFF (typical for
+    /// screenshots and copied images), only the PNG is copied: the TIFF is uncompressed and can be
+    /// tens of MB (≈56 MB for a 5K screenshot), and it is regenerated from the PNG on demand.
+    private struct SnapshotItem {
+        var data: [NSPasteboard.PasteboardType: Data]
+        var tiffFromPNG: Bool
+    }
+
+    private typealias Snapshot = [SnapshotItem]
+
+    /// Keeps the TIFF providers of the last restore alive while the clipboard may still ask them.
+    private var tiffProviders: [PNGToTIFFProvider] = []
 
     private func snapshot() -> Snapshot {
-        (pasteboard.pasteboardItems ?? []).map { item in
-            var entry: [NSPasteboard.PasteboardType: Data] = [:]
-            for type in item.types {
-                if let data = item.data(forType: type) {
-                    entry[type] = data
+        autoreleasepool {
+            (pasteboard.pasteboardItems ?? []).map { item in
+                let types = item.types
+                let tiffFromPNG = types.contains(.tiff) && types.contains(.png)
+                var data: [NSPasteboard.PasteboardType: Data] = [:]
+                for type in types where !(tiffFromPNG && type == .tiff) {
+                    if let value = item.data(forType: type) {
+                        data[type] = value
+                    }
                 }
+                return SnapshotItem(data: data, tiffFromPNG: tiffFromPNG)
             }
-            return entry
         }
     }
 
     private func restore(_ snapshot: Snapshot) {
         pasteboard.clearContents()
+        tiffProviders.removeAll()
         let items: [NSPasteboardItem] = snapshot.compactMap { entry in
-            guard !entry.isEmpty else { return nil }
+            guard !entry.data.isEmpty else { return nil }
             let item = NSPasteboardItem()
-            for (type, data) in entry {
+            for (type, data) in entry.data {
                 item.setData(data, forType: type)
+            }
+            if entry.tiffFromPNG, let png = entry.data[.png] {
+                let provider = PNGToTIFFProvider(png: png)
+                item.setDataProvider(provider, forTypes: [.tiff])
+                tiffProviders.append(provider)
             }
             item.setData(Data(), forType: Self.transientType)
             return item
@@ -103,5 +124,19 @@ final class PasteboardGuard {
         if !items.isEmpty {
             pasteboard.writeObjects(items)
         }
+    }
+}
+
+/// Produces TIFF from PNG only when an app actually asks for TIFF.
+private nonisolated final class PNGToTIFFProvider: NSObject, NSPasteboardItemDataProvider {
+    private let png: Data
+
+    init(png: Data) {
+        self.png = png
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard type == .tiff, let tiff = NSBitmapImageRep(data: png)?.tiffRepresentation else { return }
+        item.setData(tiff, forType: .tiff)
     }
 }
