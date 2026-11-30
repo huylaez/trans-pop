@@ -7,10 +7,19 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
 - No third-party dependencies: Apple frameworks only.
 
+## Download
+
+**[Download TransPop.dmg](https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huylaez/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
+
+1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
+2. Open TransPop from Applications. The app isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
+3. Click the speech-bubble icon in the menu bar → **Grant Accessibility access…** and enable TransPop.
+4. Select text anywhere and press **⌥D**.
+
 ## Requirements
 
 - macOS 26 or later (tested on macOS 27)
-- Xcode 27 to build
+- Xcode 27 to build from source
 - Accessibility permission (to read the selected text in other apps)
 
 ## Build and run
@@ -28,6 +37,12 @@ From the command line:
 ```bash
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -derivedDataPath build/DerivedData build
 open build/DerivedData/Build/Products/Debug/TransPop.app
+```
+
+### Package a release
+
+```bash
+scripts/make-dmg.sh   # builds Release and writes build/TransPop.dmg
 ```
 
 ### Install for everyday use
