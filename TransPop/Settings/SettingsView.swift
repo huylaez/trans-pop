@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var launchAtLoginError: String?
     @State private var accessibilityGranted = AccessibilityPermission.isTrusted
     @State private var screenRecordingGranted = ScreenRecordingPermission.isGranted
+    /// The form's full content height, measured from its scroll view.
+    @State private var contentHeight: CGFloat = 600
 
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 
@@ -129,8 +131,11 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentSize.height }) { _, height in
+            contentHeight = height
+        }
+        // As tall as the content, but never taller than the screen; the form scrolls beyond that.
+        .frame(width: 500, height: min(contentHeight, Self.maxHeight))
         .task(id: availabilityKey) { await refreshAppleAvailability() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityGranted = AccessibilityPermission.isTrusted
@@ -184,6 +189,12 @@ struct SettingsView: View {
             launchAtLoginError = "Couldn't change this: \(error.localizedDescription)"
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    /// Leaves room for the title bar and a margin on the screen the window opens on.
+    private static var maxHeight: CGFloat {
+        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.height ?? 800
+        return max(360, visible - 80)
     }
 
     private static var version: String {
