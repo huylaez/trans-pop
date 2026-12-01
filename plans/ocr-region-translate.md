@@ -1,6 +1,6 @@
 # Plan: translate a screen area (OCR)
 
-Status: planned, not started.
+Status is tracked in [README.md](README.md).
 
 ## Goal
 

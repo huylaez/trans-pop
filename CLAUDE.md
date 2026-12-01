@@ -12,7 +12,11 @@ macOS menu bar app: select text, press ⌥D, a popup shows the translation (dict
 
 ## plans/
 
-Plans for upcoming features, one Markdown file each (e.g. `plans/ocr-region-translate.md`), with a status line at the top. Before working on a feature, read its plan; follow its milestones and update the status as they land. When a feature ships, move the decisions that still apply into `DESIGN.md` and mark the plan as done.
+Plans for upcoming features, one Markdown file each. `plans/README.md` lists every plan with its number, a one-line summary and its status: read only that file to know where things stand, and open a plan file only when working on that feature.
+
+- Update the plan's status in `plans/README.md` before starting work on it and again after each milestone lands.
+- Follow the plan's milestones. When a feature ships, move the decisions that still apply into `DESIGN.md` and mark the plan `done`.
+- A new plan gets the next number and a row in `plans/README.md`.
 
 ## Commands
 
