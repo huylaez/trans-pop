@@ -94,7 +94,8 @@ struct SettingsView: View {
                             Text(accessibilityGranted ? "Granted" : "Not granted")
                         }
                         Button("Open System Settings") {
-                            AccessibilityPermission.requestAccess()
+                            // Always open the pane: `requestAccess()` does nothing once access is granted.
+                            AccessibilityPermission.openSystemSettings()
                         }
                     }
                 }

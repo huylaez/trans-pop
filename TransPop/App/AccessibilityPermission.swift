@@ -7,7 +7,8 @@ enum AccessibilityPermission {
         AXIsProcessTrusted()
     }
 
-    /// Shows the system prompt (first time only) and opens the Accessibility pane in System Settings.
+    /// When access is missing: shows the system prompt (first time only) and opens the Accessibility
+    /// pane. Does nothing when access is already granted; use `openSystemSettings()` to just open the pane.
     static func requestAccess() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         if AXIsProcessTrustedWithOptions(options) { return }
