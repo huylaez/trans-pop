@@ -19,12 +19,13 @@ enum AccessibilityPermission {
         return name.hasSuffix("Access") ? name : "\(name) access"
     }
 
-    /// When access is missing: shows the system prompt (first time only) and opens the pane.
+    /// When access is missing: asks macOS, which shows its own dialog (with an "Open System Settings"
+    /// button) and lists TransPop in the pane, every time access is missing, also when TransPop is
+    /// already listed but switched off (seen on macOS 27). Opening the pane as well only doubled the UI.
     /// Does nothing when access is already granted; use `openSystemSettings()` to just open the pane.
     static func requestAccess() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        if AXIsProcessTrustedWithOptions(options) { return }
-        openSystemSettings()
+        _ = AXIsProcessTrustedWithOptions(options)
     }
 
     static func openSystemSettings() {

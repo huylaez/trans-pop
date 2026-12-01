@@ -130,7 +130,8 @@ final class PopupController {
 
     private func link(for state: PopupState) -> PopupLink? {
         if state == .accessibilityNeeded {
-            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open \(AccessibilityPermission.paneName()) settings") { [weak self] in
+            // macOS shows its own dialog for this, with an "Open System Settings" button.
+            return PopupLink(title: "Grant access…", symbol: "chevron.right", accessibilityLabel: "Grant \(AccessibilityPermission.accessPhrase())") { [weak self] in
                 self?.close()
                 AccessibilityPermission.requestAccess()
             }
