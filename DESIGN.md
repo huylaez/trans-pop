@@ -198,7 +198,7 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 The app has three pieces of UI: the **popup**, a small **Settings window**, and the **menu bar menu**. No main window, no onboarding, no history.
 
-Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view).
+Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items).
 
 **Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below.
 
@@ -240,7 +240,7 @@ Visual rules:
 - Closing: click outside, `Esc`, or pressing the hotkey again with no new selection. No auto-dismiss timer.
 - Quick fade-in (~100 ms), no other animation.
 
-**Settings window** (single pane, grouped form, ~500 pt wide, not resizable):
+**Settings window** (single pane, grouped form, ~500 pt wide, not resizable). As tall as the form but never taller than the screen it opens on (visible height − 80 pt); the form scrolls beyond that. The height is measured from the form's scroll view, so the window is centered after that first resize and kept fully on screen whenever its height changes (it used to size itself to the whole form and could run off the top of a laptop screen):
 
 | Section | Row | Control |
 |---|---|---|

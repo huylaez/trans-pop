@@ -8,15 +8,18 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
 - No third-party dependencies: Apple frameworks only.
 
-<p align="center">
-  <img src="docs/images/dictionary-scene.png" width="720" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
-  <br><sub>Select a word, press ⌥D: translation and dictionary right under the selection</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
-  <br><sub>Settings</sub>
-</p>
+<table>
+  <tr>
+    <td valign="top" align="center">
+      <img src="docs/images/dictionary-scene.png" width="420" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
+      <br><sub>Select text, press <b>⌥D</b>: the translation right under the selection, with a dictionary for single words</sub>
+    </td>
+    <td valign="top" align="center">
+      <img src="docs/images/ocr-scene.png" width="420" alt="A paused video with a burned-in English subtitle; a box is dragged around the subtitle and the TransPop popup under it shows the Vietnamese translation">
+      <br><sub>Text you can't select, press <b>⌥⇧D</b> and drag a box: the text is read on the Mac and translated under the box</sub>
+    </td>
+  </tr>
+</table>
 
 ## Download
 
@@ -100,7 +103,14 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcuts, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login.
+Settings: shortcuts, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login, permissions.
+
+<details>
+<summary>Settings window</summary>
+<p align="center">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
+</p>
+</details>
 
 ## How it works
 
@@ -147,7 +157,7 @@ DESIGN.md       design document
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 ```
 
-README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`.
+README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`.
 
 Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging).
 
