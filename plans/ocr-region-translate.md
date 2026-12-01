@@ -15,7 +15,7 @@ Translate text that can't be selected (images, videos, scanned PDFs, games, text
 2. If Screen Recording access is missing: ask for it (see "Permissions") and stop.
 3. A full-screen overlay appears on every screen: slightly dimmed, crosshair cursor. Drag to draw the area; the size is shown next to it. Esc or a click without dragging cancels.
 4. The area is captured with ScreenCaptureKit, **in memory only** (never written to disk), excluding TransPop's own windows.
-5. Vision reads the text on the Mac (`VNRecognizeTextRequest`, `.accurate`).
+5. Vision reads the text on the Mac (`RecognizeDocumentsRequest`: paragraphs with lines already joined; see `DESIGN.md` → "6. Translate a screen area").
 6. The text goes through the existing pipeline: `TextPreprocessor` → `TranslationService` (direction rules, engines, fallback, chunking, cache, dictionary for single words).
 7. The popup opens directly under the captured area (`PopupAnchor.selection` with the area's rect): "Reading text…" → "Translating…" → translation. Nothing found → "No text found in the selected area."
 8. The captured image is released as soon as recognition finishes.
@@ -26,7 +26,7 @@ Translate text that can't be selected (images, videos, scanned PDFs, games, text
 |---|---|
 | `Capture/RegionSelectionOverlay.swift` | One borderless overlay window per screen, above other windows; draws the dimmed backdrop and the rectangle; reports the chosen rect in screen coordinates; Esc / click cancels |
 | `Capture/ScreenAreaCapture.swift` | `SCShareableContent` + `SCScreenshotManager.captureImage(contentFilter:configuration:)` for the rect at the screen's scale; excludes TransPop windows; returns a `CGImage` |
-| `Capture/TextRecognizer.swift` | Vision request, recognition languages, joining observations into text (reading order, line breaks vs. paragraphs) |
+| `Capture/TextRecognizer.swift` | Vision document request, recognition languages, paragraphs joined with blank lines |
 | `Capture/ScreenRecordingPermission.swift` | `CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`, opening the Screen Recording pane |
 
 Changes to existing code: second hotkey in `HotKeyCenter` (it registers one today), a "Translate screen area" shortcut row in Settings, new popup states, debug self-test flag for the OCR path.
@@ -35,7 +35,7 @@ Changes to existing code: second hotkey in `HotKeyCenter` (it registers one toda
 
 - Supported by Vision here (`.accurate`, macOS 27): en, fr, it, de, es, pt, zh-Hans, zh-Hant, yue, ko, ja, ru, uk, th, **vi**, ar, tr, id, cs, da, nl, no/nb/nn, ms, pl, ro, sv, fi, hi, mr. Not supported among TransPop's languages: Greek, Hebrew, Hungarian, Khmer, Lao, Filipino.
 - `recognitionLanguages`: the "Translate from" language when set; with Detect language, `automaticallyDetectsLanguage = true`. Use language correction.
-- Joining: sort observations top-to-bottom, left-to-right; join lines of one block with spaces (like PDF unwrapping), keep a blank line between blocks that are far apart vertically. Pure function, unit-tested with synthetic observations.
+- Joining: done by Vision's `RecognizeDocumentsRequest` (macOS 26), which returns paragraphs in reading order with lines joined (no spaces for Chinese/Japanese). Replaces the planned own joining code; checked on rendered English, Vietnamese and Japanese text.
 - When From is set to a language Vision can't read, say so in the popup instead of returning garbage.
 
 ## Permissions

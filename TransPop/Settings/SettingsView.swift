@@ -6,13 +6,14 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var settings: AppSettings
     let apple: AppleTranslating
-    let onShortcutChange: (Shortcut) -> String?
+    let onShortcutChange: (HotKeyAction, Shortcut) -> String?
     let onShortcutRecording: (Bool) -> Void
 
     @State private var appleAvailability: AppleAvailability = .unsupported
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var launchAtLoginError: String?
     @State private var accessibilityGranted = AccessibilityPermission.isTrusted
+    @State private var screenRecordingGranted = ScreenRecordingPermission.isGranted
 
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 
@@ -20,9 +21,16 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Shortcut") {
-                LabeledContent("Translate selection") {
-                    ShortcutRecorderView(shortcut: settings.shortcut, onChange: onShortcutChange, onRecordingChange: onShortcutRecording)
+            Section("Shortcuts") {
+                ForEach(HotKeyAction.allCases, id: \.self) { action in
+                    LabeledContent(action.title) {
+                        ShortcutRecorderView(
+                            shortcut: settings.shortcut(for: action),
+                            defaultShortcut: action.defaultShortcut,
+                            onChange: { onShortcutChange(action, $0) },
+                            onRecordingChange: onShortcutRecording
+                        )
+                    }
                 }
             }
 
@@ -85,18 +93,27 @@ struct SettingsView: View {
                         Text(launchAtLoginError)
                     }
                 }
-                LabeledContent("Accessibility access") {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(accessibilityGranted ? Color.green : Color.orange)
-                                .frame(width: 8, height: 8)
-                            Text(accessibilityGranted ? "Granted" : "Not granted")
-                        }
-                        Button("Open System Settings") {
-                            // Always open the pane: `requestAccess()` does nothing once access is granted.
-                            AccessibilityPermission.openSystemSettings()
-                        }
+            }
+
+            Section("Permissions") {
+                PermissionRow(
+                    name: AccessibilityPermission.paneName(),
+                    purpose: "Needed to read selected text (\(settings.shortcut(for: .translateSelection).displayString)).",
+                    granted: accessibilityGranted
+                ) {
+                    // Always open the pane: `requestAccess()` does nothing once access is granted.
+                    AccessibilityPermission.openSystemSettings()
+                }
+                PermissionRow(
+                    name: "Screen Recording",
+                    purpose: "Needed to read text in a screen area (\(settings.shortcut(for: .translateArea).displayString)).",
+                    granted: screenRecordingGranted
+                ) {
+                    if screenRecordingGranted {
+                        ScreenRecordingPermission.openSystemSettings()
+                    } else {
+                        // Asking first lists TransPop in the pane.
+                        ScreenRecordingPermission.requestAndOpenSystemSettings()
                     }
                 }
             }
@@ -117,6 +134,7 @@ struct SettingsView: View {
         .task(id: availabilityKey) { await refreshAppleAvailability() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityGranted = AccessibilityPermission.isTrusted
+            screenRecordingGranted = ScreenRecordingPermission.isGranted
             launchAtLogin = SMAppService.mainApp.status == .enabled
             Task { await refreshAppleAvailability() }
         }
@@ -170,5 +188,31 @@ struct SettingsView: View {
 
     private static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+    }
+}
+
+/// A permission's status, what needs it, and a button that opens its System Settings pane.
+private struct PermissionRow: View {
+    let name: String
+    let purpose: String
+    let granted: Bool
+    let open: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(granted ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    Text(granted ? "Granted" : "Not granted")
+                }
+                Button("Open System Settings", action: open)
+                    .accessibilityLabel("Open \(name) settings")
+            }
+        } label: {
+            Text(name)
+            Text(purpose)
+        }
     }
 }

@@ -18,12 +18,12 @@ Release builds print and log nothing. All diagnostics go through `AppLog` / `Req
 
 Swift menu bar app (`LSUIElement = YES`, no main window). Three parts: **trigger → grab selected text → translate & show popup**.
 
-Two triggers feed the same pipeline:
+These triggers feed the same pipeline:
 
 ```
-Global hotkey ──► grab text (AX → menu Copy → ⌘C) ──┐
-                                                     ├──► preprocess ──► translate ──► popup
-Services menu ──► text delivered by macOS ──────────┘
+⌥D hotkey ──► grab text (AX → menu Copy → ⌘C) ───────────┐
+⌥⇧D hotkey ─► drag an area → capture → read text (Vision) ─┼──► preprocess ──► translate ──► popup
+Services menu ──► text delivered by macOS (not built) ─────┘
 ```
 
 Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
@@ -31,6 +31,7 @@ Clipboard snapshot/restore is only used by the hotkey path, and only when Access
 ### 1. Trigger
 
 - Global hotkey, implemented in-house (see "Hotkey and shortcut recorder" below).
+- Two hotkeys: **`⌥D`** translates the selection, **`⌥⇧D`** translates a screen area (see "6. Translate a screen area"). Each is configurable; the same shortcut can't be used for both.
 - Default: **`⌥D`**. Option-only shortcuts register and fire on macOS 27 (tested 2026-11-29 with `RegisterEventHotKey`: `⌥D` and `⌃⌥D` both returned status 0 and fired on real key presses). Early macOS 15 releases blocked Option-only / Option+Shift-only hotkeys as an anti-keylogging measure, so registration failures must still be handled (see rules below).
 - No auto-translate on mouse-up (too many false triggers when dragging files, selecting cells, etc.).
 - If the hotkey fires again while a translation is in flight, cancel the previous task.
@@ -46,8 +47,8 @@ Clipboard snapshot/restore is only used by the hotkey path, and only when Access
 Rules:
 
 - A valid shortcut has at least one of `⌃`, `⌥`, `⌘`; reject no-modifier and Shift-only combinations with an inline message.
-- Not verified on macOS 26 (the deployment target): if registering the default `⌥D` fails at launch, fall back to `⌃⌥D` and show the reason in Settings.
-- Unregister the current hotkey while recording, so pressing it records instead of translating.
+- Not verified on macOS 26 (the deployment target): if registering a default (`⌥D`, `⌥⇧D`) fails at launch, fall back to the same key with `⌃` added (`⌃⌥D`, `⌃⌥⇧D`) and remember the reason.
+- Unregister all hotkeys while recording, so pressing it records instead of translating.
 - If registration fails (e.g. `eventHotKeyExistsErr`), keep the previous shortcut and show "This shortcut is used by another app" under the recorder.
 
 #### Second entry point: macOS Services (no clipboard, no Accessibility)
@@ -203,11 +204,14 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 
 | State | Content |
 |---|---|
+| Reading (screen area only) | "Reading text…" in secondary text color |
+| Reading takes long (screen area only) | After 1.5 s still reading: "Reading text…" + "The first time can take up to 30 seconds while macOS prepares text recognition. After that it's quick." Time-based rather than a "first use" flag, so it also covers a recompile after a macOS update or a cleared cache, and never shows on a normal ~100 ms read |
 | Loading | "Translating…" in secondary text color |
 | Result (sentence, paragraph) | The translation, nothing else |
 | Result (one word, dictionary data available) | The translation + a small "Dictionary ⌄" text button under it |
 | Dictionary expanded | See "Dictionary view" below |
-| Error | One short line in secondary text color, e.g. "No text selected." |
+| Error | One short line in secondary text color, e.g. "No text selected." or "No text found in the selected area." |
+| Permission missing | What is needed and why + "Open System Settings ↗" (Accessibility for ⌥D, Screen Recording for ⌥⇧D) |
 
 If the fallback engine was used, the popup looks the same; it is not announced.
 
@@ -240,7 +244,8 @@ Visual rules:
 
 | Section | Row | Control |
 |---|---|---|
-| Shortcut | Translate selection | In-house `ShortcutRecorder` (default `⌥D`) |
+| Shortcuts | Translate selection | In-house `ShortcutRecorder` (default `⌥D`) |
+| | Translate screen area | Same control (default `⌥⇧D`) |
 | Translation | Translate from | Searchable list: Detect language (default) + 33 languages |
 | | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
 | | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
@@ -248,21 +253,28 @@ Visual rules:
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
 | | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
 | General | Launch at login | Toggle (`SMAppService`) |
-| | Accessibility access | Status dot (Granted / Not granted) + "Open System Settings" button |
+| Permissions | Accessibility (named as in System Settings, see below) | Status dot (Granted / Not granted) + "Open System Settings" button; note "Needed to read selected text (⌥D)." |
+| | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
 | Footer | Version label | "Quit TransPop" button |
 
 **Menu bar menu** (icon: template SF Symbol such as `character.bubble`):
 
 ```
-Translate selection      ⌥D
+Translate selection       ⌥D
+Translate screen area    ⌥⇧D
 ────────────────────────────
 Settings…                 ⌘,
 Quit TransPop             ⌘Q
 ```
 
-If Accessibility permission is missing, one extra item "Grant Accessibility access…" appears at the top.
+One extra item per **missing** permission at the top, each opening its own pane, re-checked every time the menu opens:
 
-Deferred (not v1): more engines (official Cloud API, LLM), history, OCR, Services menu item, browser AppleScript.
+- "Grant Accessibility access…" (on macOS 27: "Grant Device Control and Data Access…") when Accessibility is missing.
+- "Grant Screen Recording access…" when Screen Recording is missing **and** ⌥⇧D has been used at least once (`areaTranslate.used` in `UserDefaults`), so ⌥D-only users never see it.
+
+**Permission names.** macOS 27 lists the Accessibility permission in System Settings → Privacy & Security as "Device Control and Data Access" (same permission, same APIs and pane URL); macOS 26 still says "Accessibility". Text that names the pane (menu item, Settings row, popup message) uses the running version's name (`AccessibilityPermission.paneName()`). Screen Recording lives in the "Screen & System Audio Recording" pane on both.
+
+Deferred (not v1): more engines (official Cloud API, LLM), history, Services menu item, browser AppleScript.
 
 #### Panel implementation
 
@@ -272,6 +284,7 @@ Deferred (not v1): more engines (official Cloud API, LLM), history, OCR, Service
 - Override `canBecomeKey = true` so the panel receives `Esc`.
 - Close on outside click: `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])`.
 - Errors (no selection, no permission, rate limited, network) are shown in the popup, never silently swallowed.
+- Closing the popup for any reason (Esc, a click elsewhere, a hotkey, a link) cancels the task behind it: nothing keeps running in the background and nothing is sent after the user dismissed it. URLSession requests stop on cancellation. Vision's request throws `requestCancelled` right away (measured 2026-12-01: ~1 ms into a normal read, and 2 s into first-run model preparation, after which the process dropped from ~17 % CPU to 0 %).
 
 ### 5. Translation
 
@@ -355,6 +368,22 @@ Resolving one request:
   3. Unknown → send `sl = auto`, `tl = into` (a concrete `sl` would make Google echo it back in `src`, hiding the real language). If the response's `src == into`, send a second request with `sl = into`, `tl = from`; otherwise use the first response. This is the only case that costs two requests.
 
 The popup always shows the translation as returned, even when it equals the input (e.g. the text was already in the target language). No special "already translated" message.
+
+### 6. Translate a screen area (⌥⇧D)
+
+For text that can't be selected: images, videos, scanned PDFs, games. Plan and milestones: `plans/ocr-region-translate.md`.
+
+- **⌥D is unchanged**: with nothing selected it says "No text selected." It never falls back to reading the screen.
+- Flow: ⌥⇧D → (Screen Recording check) → overlay → drag → capture → read → the usual pipeline (`TextPreprocessor` → `TranslationService`) → popup directly under the area ("Reading text…" → "Translating…" → result). ⌥⇧D again while selecting cancels.
+- **Overlay** (`Capture/RegionSelectionOverlay.swift`): one borderless non-activating panel per screen at `.screenSaver` level, over full-screen apps; dimmed 22 %, crosshair, the area undimmed with a white border and its size in points. Esc, a right-click or a drag under 4 pt cancels. A drag stays on the screen it started on. macOS only lets the active app change the pointer (a non-activating overlay kept the arrow), so TransPop activates itself while selecting. Cancel → activation goes straight back to the app that was active before (`yieldActivation(to:)` + `activate()`). After a drag, TransPop **stays active until the popup closes**, so the popup is an ordinary key window (Esc, ⌘C), and closing it (Esc, a hotkey) gives activation back; closing by clicking into another app doesn't, since that app activates itself. Meanwhile the user's app looks inactive (grey title bar and selection), accepted as the cost. Tried first and rejected (2026-12-01): handing activation back before showing the popup, even after waiting for the other app to report `isActive`. AppKit then reported the popup as key, but macOS kept sending keys to the other app, so Esc and ⌘C didn't reach the popup. ⌥D while such a popup is open waits for the user's app to be active again before reading its selection.
+- **Capture** (`Capture/ScreenAreaCapture.swift`): `SCScreenshotManager.captureImage(contentFilter:configuration:)` with a filter for the display that excludes TransPop's own windows (overlay, popup), `sourceRect` in display-local top-left points, at the display's pixel scale, without the cursor. **In memory only**: the image is never written to disk and is released as soon as the text is read.
+- **Reading** (`Capture/TextRecognizer.swift`): Vision `RecognizeDocumentsRequest` (macOS 26), on the Mac. Chosen over `RecognizeTextRequest` (line by line) because it returns paragraphs in reading order with their lines already joined: with spaces for Latin text, without for Chinese and Japanese. Paragraphs are joined with blank lines.
+  - Languages: "Translate from" = Detect language → Vision detects; a concrete language → read that language (plus the "Translate into" language when Reverse is active). A language Vision can't read (Greek, Hebrew, Hungarian, Khmer, Lao, Filipino) → the popup says so instead of returning garbage. Vision's list is matched by language code and script (Vision's Vietnamese is `vi-VT`).
+  - Measured (2026-12-01, macOS 27): ~80–130 ms for a paragraph. The very first recognition takes 12–26 s, once: the recognition models ship with macOS (`TextRecognition.framework`, the same as Live Text, nothing downloaded), and Vision compiles them for this app into `~/Library/Caches/<bundle id>/com.apple.e5rt.e5bundlecache` (4.3 MB). Later launches reuse that cache.
+  - Resources: nothing runs in the background and there is no separate process; Vision loads the model into TransPop only when ⌥⇧D reads an area. Memory footprint 16 MB → 31 MB after the first recognition and it stays there (Vision keeps the model loaded); 0 % CPU when idle.
+  - Known limitation: Vietnamese letters with a horn (ư, ơ) are sometimes misread at normal screen sizes ("lượng" → "lư'ng"). Same with every scale, font size and language setting tried, and with the line-based request; Google usually still translates the sentence correctly.
+- **Second confirmation from macOS** (seen 2026-12-01 on macOS 27): after Screen Recording is granted, the first capture shows a system alert, "“TransPop” is requesting to bypass the system private window picker and directly access your screen and audio" (Allow / Open System Settings). macOS shows it to every app that captures with ScreenCaptureKit without the system window picker. It appeared once; the user chose "Open System Settings" (not Allow), capture kept working, and it hasn't been shown again. macOS 15 was known to show it again periodically, so it may reappear; it doesn't block capturing when Screen Recording is granted. Not avoidable: the system picker (`SCContentSharingPicker`) chooses whole windows or displays, not a dragged area, and the older capture APIs (`CGWindowListCreateImage`, `CGDisplayCreateImage`) are obsolete since macOS 15. TransPop never captures audio.
+- **Permission** (`Capture/ScreenRecordingPermission.swift`): Screen Recording is separate from Accessibility and asked for only on the first ⌥⇧D (`CGRequestScreenCaptureAccess`, system prompt once). Until granted, the popup says "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop." with "Open System Settings ↗": macOS may apply a new grant only after the app restarts.
 
 ## Google `gtx` endpoint (unofficial, tested)
 
@@ -479,7 +508,6 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 - Launch at login: `SMAppService.mainApp.register()`.
 - Use an Xcode project (app bundle + Info.plist for `LSUIElement`).
 - UI work on `@MainActor`; networking with `async/await`.
-- Later idea: OCR mode. Drag-select a screen region, read the text with Vision `VNRecognizeTextRequest`, then translate. For images, videos and apps that do not allow selection.
 
 ## Implementation plan
 
@@ -553,5 +581,8 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Multi-monitor and Spaces checks, permission-revoked-while-running, secure-input error text.
 - Manual test pass over the problem-app list in 2.1.
 
+**M9. Translate a screen area** (see "6. Translate a screen area" and `plans/ocr-region-translate.md`)
+- Status (2026-12-01): implemented (second hotkey, overlay, ScreenCaptureKit capture, Vision document recognition, popup states, menu and Settings permission items, macOS 27 permission names); 16 new unit tests, including Vision on rendered English and Japanese text. Live check (2026-12-01): drag, capture, translation, crosshair, Esc/⌘C in the popup and focus hand-back work; multi-screen and full-screen apps not checked yet.
+
 **Later (not v1)**
-- macOS Services entry point, browser AppleScript strategy, OCR mode, history, backend choice.
+- macOS Services entry point, browser AppleScript strategy, history, backend choice.

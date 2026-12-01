@@ -1,0 +1,184 @@
+import AppKit
+import Foundation
+import Testing
+@testable import TransPop
+
+private func makeDefaults() -> UserDefaults {
+    UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
+}
+
+struct AreaShortcutTests {
+    @Test func areaDefaultsToOptionShiftD() {
+        #expect(HotKeyAction.translateArea.defaultShortcut.displayString == "⌥⇧D")
+        #expect(HotKeyAction.translateArea.fallbackShortcut.displayString == "⌃⌥⇧D")
+        #expect(HotKeyAction.translateArea.defaultShortcut.isValid)
+        #expect(HotKeyAction.translateSelection.defaultShortcut == .default)
+    }
+
+    @Test func storeKeepsOneShortcutPerAction() {
+        let defaults = makeDefaults()
+        let store = ShortcutStore(defaults: defaults)
+        #expect(store.load(.translateSelection) == .default)
+        #expect(store.load(.translateArea) == .defaultArea)
+
+        let custom = Shortcut(keyCode: 0, modifiers: [.command, .option])
+        store.save(custom, for: .translateArea)
+        #expect(store.load(.translateArea) == custom)
+        #expect(store.load(.translateSelection) == .default)
+        // The selection shortcut keeps its original key, so existing settings carry over.
+        #expect(defaults.data(forKey: "hotkey.shortcut") == nil)
+
+        store.setRegistrationNote("note", for: .translateArea)
+        #expect(store.registrationNote(for: .translateArea) == "note")
+        #expect(store.registrationNote(for: .translateSelection) == nil)
+    }
+
+    @Test func settingsLoadBothShortcuts() {
+        let settings = AppSettings(defaults: makeDefaults())
+        #expect(settings.shortcut(for: .translateSelection) == .default)
+        #expect(settings.shortcut(for: .translateArea) == .defaultArea)
+    }
+}
+
+struct PermissionNamingTests {
+    @Test func accessibilityPaneIsRenamedOnMacOS27() {
+        #expect(AccessibilityPermission.paneName(macOSMajorVersion: 26) == "Accessibility")
+        #expect(AccessibilityPermission.accessPhrase(macOSMajorVersion: 26) == "Accessibility access")
+        #expect(AccessibilityPermission.paneName(macOSMajorVersion: 27) == "Device Control and Data Access")
+        #expect(AccessibilityPermission.accessPhrase(macOSMajorVersion: 27) == "Device Control and Data Access")
+    }
+
+    @Test func areaUseIsRemembered() {
+        let defaults = makeDefaults()
+        #expect(!ScreenRecordingPermission.hasUsedAreaTranslation(defaults: defaults))
+        ScreenRecordingPermission.markAreaTranslationUsed(defaults: defaults)
+        #expect(ScreenRecordingPermission.hasUsedAreaTranslation(defaults: defaults))
+    }
+
+    @Test func popupStatesForTheAreaFlow() {
+        #expect(PopupState.reading.text == "Reading text…")
+        #expect(PopupState.reading.isSecondary)
+        #expect(PopupState.screenRecordingNeeded.text.contains("Screen Recording access"))
+        #expect(PopupState.readingSlowly.text.hasPrefix("Reading text…"))
+        #expect(PopupState.readingSlowly.text.contains("first time"))
+        #expect(PopupState.readingSlowly.isSecondary)
+    }
+}
+
+struct ScreenAreaGeometryTests {
+    @Test func convertsToDisplayLocalTopLeftPoints() {
+        let main = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        #expect(ScreenAreaCapture.displayLocalRect(CGRect(x: 100, y: 700, width: 200, height: 100), screenFrame: main)
+            == CGRect(x: 100, y: 100, width: 200, height: 100))
+
+        // A second display to the right of the main one, lower edge 200 pt below it.
+        let side = CGRect(x: 1440, y: -200, width: 1920, height: 1080)
+        #expect(ScreenAreaCapture.displayLocalRect(CGRect(x: 1500, y: 600, width: 100, height: 50), screenFrame: side)
+            == CGRect(x: 60, y: 230, width: 100, height: 50))
+    }
+}
+
+struct RecognitionLanguageTests {
+    private let supported = ["en-US", "vi-VT", "zh-Hans", "zh-Hant", "ja-JP", "nb-NO", "no-NO"].map(Locale.Language.init(identifier:))
+
+    @Test func matchesByLanguageAndScript() {
+        #expect(TextRecognizer.match(.vietnamese, in: supported)?.minimalIdentifier == Locale.Language(identifier: "vi-VT").minimalIdentifier)
+        #expect(TextRecognizer.match(.chineseSimplified, in: supported) == Locale.Language(identifier: "zh-Hans"))
+        #expect(TextRecognizer.match(.chineseTraditional, in: supported) == Locale.Language(identifier: "zh-Hant"))
+        #expect(TextRecognizer.match(.norwegian, in: supported) == Locale.Language(identifier: "nb-NO"))
+        #expect(TextRecognizer.match(.greek, in: supported) == nil)
+    }
+
+    @Test func detectLanguageLetsVisionDetect() throws {
+        let preferences = TranslationPreferences(source: .auto, target: .vietnamese)
+        #expect(try TextRecognizer.recognitionLanguages(for: preferences, supported: supported) == nil)
+    }
+
+    @Test func readsTheSourceLanguageAndTheTargetWhenReversing() throws {
+        var preferences = TranslationPreferences(source: .language(.english), target: .vietnamese)
+        #expect(try TextRecognizer.recognitionLanguages(for: preferences, supported: supported)?.count == 1)
+        preferences.reverse = true
+        let languages = try TextRecognizer.recognitionLanguages(for: preferences, supported: supported)
+        #expect(languages?.count == 2)
+        #expect(languages?.last?.languageCode == .vietnamese)
+    }
+
+    @Test func unsupportedSourceLanguageIsReported() {
+        let preferences = TranslationPreferences(source: .language(.greek), target: .english)
+        #expect(throws: TextRecognitionError.unsupportedLanguage(.greek)) {
+            try TextRecognizer.recognitionLanguages(for: preferences, supported: supported)
+        }
+    }
+
+    @Test func realVisionListCoversVietnamese() {
+        #expect(TextRecognizer.match(.vietnamese, in: TextRecognizer.supportedLanguages) != nil)
+        #expect(TextRecognizer.match(.english, in: TextRecognizer.supportedLanguages) != nil)
+    }
+}
+
+/// Runs Vision on rendered text; the first run on a Mac can take several seconds while Vision prepares its model.
+struct TextRecognizerTests {
+    private static func render(_ text: String) -> CGImage {
+        let attributed = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 15),
+            .foregroundColor: NSColor.black,
+        ])
+        let textBounds = attributed.boundingRect(with: NSSize(width: 480, height: 10_000), options: [.usesLineFragmentOrigin])
+        let size = NSSize(width: 520, height: ceil(textBounds.height) + 40)
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )!
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        attributed.draw(with: NSRect(x: 20, y: 20, width: 480, height: textBounds.height), options: [.usesLineFragmentOrigin])
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.cgImage!
+    }
+
+    @Test func joinsWrappedLinesAndKeepsParagraphs() async throws {
+        let image = Self.render("""
+        If the cache node restarts, it warms itself from the most recent snapshot before taking traffic again. \
+        During that time, reads go straight to the primary database.
+
+        The second paragraph is short.
+        """)
+        let text = try await TextRecognizer.recognize(image, preferences: TranslationPreferences())
+        let paragraphs = text.components(separatedBy: "\n\n")
+        #expect(paragraphs.count == 2)
+        #expect(paragraphs.first?.contains("\n") == false)
+        #expect(paragraphs.first?.contains("snapshot before taking traffic") == true)
+        #expect(paragraphs.last == "The second paragraph is short.")
+    }
+
+    @Test func joinsJapaneseLinesWithoutSpaces() async throws {
+        let image = Self.render("キャッシュノードが再起動すると、トラフィックを再び受け付ける前に、最新のスナップショットから自身をウォームアップします。")
+        let text = try await TextRecognizer.recognize(image, preferences: TranslationPreferences())
+        #expect(text.contains("スナップショット"))
+        #expect(!text.contains(" "))
+    }
+
+    @Test func blankImageHasNoText() async throws {
+        let text = try await TextRecognizer.recognize(Self.render(""), preferences: TranslationPreferences())
+        #expect(text.isEmpty)
+    }
+}
+
+@MainActor
+struct PopupCloseTests {
+    @Test func closingThePopupReportsItOnce() {
+        let popup = PopupController()
+        var closed = 0
+        popup.onClose = { closed += 1 }
+        popup.show(.loading, anchor: .pointer(CGPoint(x: 200, y: 200)))
+        popup.close()
+        #expect(closed == 1)
+        // Closing an already closed popup reports nothing, so a newer task isn't cancelled by mistake.
+        popup.close()
+        #expect(closed == 1)
+    }
+}

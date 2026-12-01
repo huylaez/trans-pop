@@ -14,6 +14,11 @@ final class PopupController {
     private var state: PopupState = .loading
     private var isDictionaryExpanded = false
     private var outsideClickMonitor: Any?
+    /// Called whenever the popup closes, for any reason (Esc, a click elsewhere, a hotkey, a link),
+    /// so the work behind it (capture, text recognition, translation request) can be cancelled.
+    var onClose: (() -> Void)?
+    /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
+    private var focusReturnApp: NSRunningApplication?
 
     var isVisible: Bool { panel.isVisible }
 
@@ -27,10 +32,13 @@ final class PopupController {
     }
 
     /// Opens the popup next to `anchor` (or moves it there if it is already open).
-    func show(_ state: PopupState, anchor: PopupAnchor) {
+    /// - Parameter focusReturnApp: The app to give activation back to when the popup closes, when
+    ///   TransPop is active for this popup (screen area translation).
+    func show(_ state: PopupState, anchor: PopupAnchor, focusReturnApp: NSRunningApplication? = nil) {
         self.anchor = anchor
         apply(state)
         guard !panel.isVisible else { return }
+        self.focusReturnApp = focusReturnApp
 
         panel.alphaValue = 0
         panel.orderFrontRegardless()
@@ -56,11 +64,23 @@ final class PopupController {
         layout()
     }
 
-    func close() {
-        guard panel.isVisible else { return }
+    /// Closes the popup and gives activation back to the app the user was in, if TransPop took it.
+    /// Returns that app, so a caller about to read its selection can wait until it is active again.
+    @discardableResult
+    func close() -> NSRunningApplication? {
+        guard panel.isVisible else { return nil }
+        let app = focusReturnApp
+        hide()
+        FocusHandOff.giveBack(to: app)
+        return app
+    }
+
+    private func hide() {
+        focusReturnApp = nil
         speech.stop()
         panel.orderOut(nil)
         removeOutsideClickMonitor()
+        onClose?()
     }
 
     #if DEBUG
@@ -110,9 +130,15 @@ final class PopupController {
 
     private func link(for state: PopupState) -> PopupLink? {
         if state == .accessibilityNeeded {
-            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open Accessibility settings") { [weak self] in
+            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open \(AccessibilityPermission.paneName()) settings") { [weak self] in
                 self?.close()
                 AccessibilityPermission.requestAccess()
+            }
+        }
+        if state == .screenRecordingNeeded {
+            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open \(ScreenRecordingPermission.paneName) settings") { [weak self] in
+                self?.close()
+                ScreenRecordingPermission.openSystemSettings()
             }
         }
         if state.word != nil {
@@ -140,14 +166,16 @@ final class PopupController {
     }
 
     /// Clicks in other apps close the popup. Global monitors only see events outside this app,
-    /// so clicks inside the popup (to select text or press buttons) are unaffected.
+    /// so clicks inside the popup (to select text or press buttons) are unaffected. The clicked app
+    /// becomes active by itself, so activation isn't handed back.
     private func installOutsideClickMonitor() {
         removeOutsideClickMonitor()
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.close()
+                guard let self, self.panel.isVisible else { return }
+                self.hide()
             }
         }
     }

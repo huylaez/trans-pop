@@ -2,6 +2,7 @@
 
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
+- Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision.
 - Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
@@ -23,14 +24,15 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
 2. Open TransPop from Applications. The app is signed ad hoc and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
-3. Click the speech-bubble icon in the menu bar → **Grant Accessibility access…** and enable TransPop.
+3. Click the speech-bubble icon in the menu bar → **Grant Accessibility access…** (on macOS 27: **Grant Device Control and Data Access…**) and enable TransPop.
 4. Select text anywhere and press **⌥D**.
 
 ## Requirements
 
 - macOS 26 or later (tested on macOS 27)
 - Xcode 27 to build from source
-- Accessibility permission (to read the selected text in other apps)
+- Accessibility permission, called "Device Control and Data Access" on macOS 27 (to read the selected text in other apps)
+- Screen Recording permission, only for **⌥⇧D** (to read text in a screen area)
 
 ## Build and run
 
@@ -79,22 +81,26 @@ cp Config/Signing.local.xcconfig.example Config/Signing.local.xcconfig
 
 Then set `DEVELOPMENT_TEAM` in `Config/Signing.local.xcconfig` to your team ID (Xcode → Settings → Accounts). That file is git-ignored; no team ID is committed.
 
-### Accessibility permission
+### Permissions
 
-On first use, choose **Grant Accessibility access…** in the menu bar menu (or **Open System Settings** in the popup) and enable TransPop in System Settings → Privacy & Security → Accessibility.
+- **Accessibility** (⌥D): on first use, choose **Grant Accessibility access…** in the menu bar menu (or **Open System Settings** in the popup) and enable TransPop in System Settings → Privacy & Security → Accessibility. On macOS 27 this permission is called **Device Control and Data Access**, and the menu item and Settings use that name.
+- **Screen Recording** (⌥⇧D only): asked for the first time you press ⌥⇧D. Enable TransPop in System Settings → Privacy & Security → Screen & System Audio Recording; macOS may ask you to quit and reopen TransPop. After the first ⌥⇧D the menu shows **Grant Screen Recording access…** while it's missing. The first capture may also show a macOS alert saying TransPop wants to "bypass the system private window picker". macOS shows it for every app that captures the screen directly; either button is fine once Screen Recording is on, and it may come back later. TransPop never records audio.
+
+Settings → Permissions shows both, each with a button that opens its pane.
 
 ## Usage
 
 | Action | How |
 |---|---|
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
+| Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcut, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login.
+Settings: shortcuts, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login.
 
 ## How it works
 
@@ -107,6 +113,7 @@ Settings: shortcut, Translate from / into (searchable), reverse direction, trans
    Steps 2 and 3 back up the clipboard first and restore it afterwards when it is safe to do so.
 3. **Translation** through `TranslationService`: picks the direction (From / Into / Reverse), the engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
+5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
 
 The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
@@ -115,6 +122,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - **Google** uses the unofficial `translate.google.com/translate_a/single?client=gtx` endpoint (no API key). It can rate-limit or change without notice; personal use only. The selected text is sent to Google.
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
 - Dictionary data (single words) always comes from Google.
+- Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 
 ## Project layout
@@ -122,6 +130,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 ```
 TransPop/
   App/          app delegate, menu bar item, Accessibility permission
+  Capture/      screen-area overlay, capture, text recognition, Screen Recording permission
   Trigger/      global hotkey and shortcut model
   TextGrab/     reading the selection, clipboard backup/restore, text cleanup
   Translate/    engines, direction rules, language detection, chunking, cache
@@ -140,12 +149,13 @@ xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/D
 
 README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`.
 
-Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`.
+Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging).
 
 ## Known limitations
 
 - Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
 - Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
+- Screen areas: Vision sometimes misreads Vietnamese letters with a horn (ư, ơ); Google usually still translates the sentence correctly. Greek, Hebrew, Hungarian, Khmer, Lao and Filipino can't be read from the screen. The very first ⌥⇧D on a Mac can take 10–30 seconds while Vision prepares its model, once.
 - Requests to the Google endpoint use TLS 1.2: from an app bundle over TLS 1.3 they get HTTP 429.
 
 ## License

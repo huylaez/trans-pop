@@ -20,51 +20,61 @@ enum HotKeyError: LocalizedError {
     }
 }
 
-/// Registers one global hotkey with the Carbon Event Manager and calls back on the main actor.
+/// The app's global hotkeys.
+nonisolated enum HotKeyAction: UInt32, CaseIterable, Sendable {
+    /// ⌥D: translate the selected text.
+    case translateSelection = 1
+    /// ⌥⇧D: draw a box on screen and translate the text in it.
+    case translateArea = 2
+}
+
+/// Registers global hotkeys with the Carbon Event Manager and calls back on the main actor.
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
 
     /// 'TPop': identifies this app's hotkeys in Carbon events.
     private static let signature: OSType = 0x54506F70
-    private static let hotKeyID: UInt32 = 1
 
-    private var hotKeyRef: EventHotKeyRef?
+    private var hotKeyRefs: [HotKeyAction: EventHotKeyRef] = [:]
+    private var handlers: [HotKeyAction: () -> Void] = [:]
     private var handlerRef: EventHandlerRef?
-    private var onPress: (() -> Void)?
 
     private init() {}
 
-    /// Replaces any previously registered hotkey.
-    func register(_ shortcut: Shortcut, onPress: @escaping () -> Void) throws {
+    /// Registers `shortcut` for `action`, replacing that action's previous hotkey.
+    func register(_ shortcut: Shortcut, for action: HotKeyAction, onPress: @escaping () -> Void) throws {
         guard shortcut.isValid else { throw HotKeyError.invalidShortcut }
         try installHandlerIfNeeded()
-        unregister()
+        unregister(action)
 
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(
             shortcut.keyCode,
             shortcut.carbonModifiers,
-            EventHotKeyID(signature: Self.signature, id: Self.hotKeyID),
+            EventHotKeyID(signature: Self.signature, id: action.rawValue),
             GetApplicationEventTarget(),
             0,
             &ref
         )
         guard status == noErr, let ref else { throw HotKeyError.registrationFailed(status) }
-        hotKeyRef = ref
-        self.onPress = onPress
+        hotKeyRefs[action] = ref
+        handlers[action] = onPress
     }
 
-    func unregister() {
-        if let hotKeyRef {
-            UnregisterEventHotKey(hotKeyRef)
+    func unregister(_ action: HotKeyAction) {
+        if let ref = hotKeyRefs.removeValue(forKey: action) {
+            UnregisterEventHotKey(ref)
         }
-        hotKeyRef = nil
-        onPress = nil
+        handlers[action] = nil
+    }
+
+    func unregisterAll() {
+        HotKeyAction.allCases.forEach(unregister)
     }
 
     fileprivate func handle(_ id: EventHotKeyID) {
-        guard id.signature == Self.signature, id.id == Self.hotKeyID else { return }
-        onPress?()
+        guard id.signature == Self.signature, let action = HotKeyAction(rawValue: id.id) else { return }
+        handlers[action]?()
     }
 
     private func installHandlerIfNeeded() throws {

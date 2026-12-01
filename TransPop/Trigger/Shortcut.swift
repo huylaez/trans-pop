@@ -5,10 +5,14 @@ import Carbon.HIToolbox
 nonisolated struct Shortcut: Codable, Equatable, Hashable, Sendable {
     static let supportedModifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
 
-    /// ⌥D: the default hotkey.
+    /// ⌥D: the default "Translate selection" hotkey.
     static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.option])
     /// ⌃⌥D: used when the system rejects the default.
     static let fallback = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.control, .option])
+    /// ⌥⇧D: the default "Translate screen area" hotkey.
+    static let defaultArea = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.option, .shift])
+    /// ⌃⌥⇧D: used when the system rejects `defaultArea`.
+    static let fallbackArea = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.control, .option, .shift])
 
     /// Virtual key code (`kVK_*`), layout-independent.
     let keyCode: UInt32
@@ -124,33 +128,74 @@ nonisolated enum KeyNames {
     }
 }
 
-/// Persists the user's shortcut in `UserDefaults`.
+nonisolated extension HotKeyAction {
+    /// The name used in the menu and in Settings.
+    var title: String {
+        switch self {
+        case .translateSelection: "Translate selection"
+        case .translateArea: "Translate screen area"
+        }
+    }
+
+    var defaultShortcut: Shortcut {
+        switch self {
+        case .translateSelection: .default
+        case .translateArea: .defaultArea
+        }
+    }
+
+    /// Used at launch when the system rejects the default.
+    var fallbackShortcut: Shortcut {
+        switch self {
+        case .translateSelection: .fallback
+        case .translateArea: .fallbackArea
+        }
+    }
+}
+
+/// Persists the user's shortcuts in `UserDefaults`, one per action.
 final class ShortcutStore {
     private let defaults: UserDefaults
-    private let shortcutKey = "hotkey.shortcut"
-    private let noteKey = "hotkey.registrationNote"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
-    func load() -> Shortcut {
-        guard let data = defaults.data(forKey: shortcutKey),
+    func load(_ action: HotKeyAction) -> Shortcut {
+        guard let data = defaults.data(forKey: Self.shortcutKey(action)),
               let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data),
               shortcut.isValid else {
-            return .default
+            return action.defaultShortcut
         }
         return shortcut
     }
 
-    func save(_ shortcut: Shortcut) {
+    func save(_ shortcut: Shortcut, for action: HotKeyAction) {
         guard let data = try? JSONEncoder().encode(shortcut) else { return }
-        defaults.set(data, forKey: shortcutKey)
+        defaults.set(data, forKey: Self.shortcutKey(action))
     }
 
-    /// Why the saved shortcut could not be used, shown in Settings (nil when everything is fine).
-    var registrationNote: String? {
-        get { defaults.string(forKey: noteKey) }
-        set { defaults.set(newValue, forKey: noteKey) }
+    /// Why the saved shortcut could not be used (nil when everything is fine).
+    func registrationNote(for action: HotKeyAction) -> String? {
+        defaults.string(forKey: Self.noteKey(action))
+    }
+
+    func setRegistrationNote(_ note: String?, for action: HotKeyAction) {
+        defaults.set(note, forKey: Self.noteKey(action))
+    }
+
+    /// The selection keys predate the area hotkey and keep their names.
+    private static func shortcutKey(_ action: HotKeyAction) -> String {
+        switch action {
+        case .translateSelection: "hotkey.shortcut"
+        case .translateArea: "hotkey.area.shortcut"
+        }
+    }
+
+    private static func noteKey(_ action: HotKeyAction) -> String {
+        switch action {
+        case .translateSelection: "hotkey.registrationNote"
+        case .translateArea: "hotkey.area.registrationNote"
+        }
     }
 }

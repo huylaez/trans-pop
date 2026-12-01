@@ -3,18 +3,29 @@ import SwiftUI
 
 /// What the popup shows.
 enum PopupState: Equatable {
+    /// Reading the text in a screen area (⌥⇧D).
+    case reading
+    /// Reading is taking long, which happens when macOS prepares text recognition (the first time).
+    case readingSlowly
     case loading
     case result(Translation)
     case message(String)
-    /// Text can't be read without Accessibility access; shown with a button that opens System Settings.
+    /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
     case accessibilityNeeded
+    /// A screen area can't be read without Screen Recording access; same kind of button.
+    case screenRecordingNeeded
 
     var text: String {
         switch self {
+        case .reading: "Reading text…"
+        case .readingSlowly:
+            "Reading text…\nThe first time can take up to 30 seconds while macOS prepares text recognition. After that it's quick."
         case .loading: "Translating…"
         case .result(let translation): translation.text
         case .message(let text): text
-        case .accessibilityNeeded: "TransPop needs Accessibility access to read the selected text."
+        case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
+        case .screenRecordingNeeded:
+            "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop."
         }
     }
 

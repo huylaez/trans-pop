@@ -30,7 +30,7 @@ enum TextGrabError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .accessibilityNotGranted:
-            "TransPop needs Accessibility access."
+            "TransPop needs \(AccessibilityPermission.accessPhrase())."
         case .secureInputActive:
             "Can't read text while a password field is active."
         }

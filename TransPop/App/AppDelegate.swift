@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 @main
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -21,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var service = TranslationService(google: translator, apple: apple)
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
+    private let areaSelection = RegionSelectionOverlay()
     private var currentTask: Task<Void, Never>?
 
     private var isRunningUnitTests: Bool {
@@ -32,10 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !isRunningUnitTests else { return }
         let statusMenu = StatusMenuController(
             onTranslate: { [weak self] in self?.translateSelection(source: "menu") },
+            onTranslateArea: { [weak self] in self?.translateArea(source: "menu") },
             onSettings: { [weak self] in self?.openSettings() }
         )
         self.statusMenu = statusMenu
-        registerHotKey()
+        // Closing the popup, for any reason, stops the work behind it: screen capture, text recognition
+        // (Vision stops at once, even while preparing its model) and the translation request.
+        popup.onClose = { [weak self] in self?.currentTask?.cancel() }
+        HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
         // `--selftest-service <text>` translates through TranslationService with the saved settings
@@ -71,6 +77,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // `--selftest-ocr <image>` reads the text in an image file with the area recognizer and translates it.
+        if let index = CommandLine.arguments.firstIndex(of: "--selftest-ocr"),
+           CommandLine.arguments.indices.contains(index + 1) {
+            let url = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+            let preferences = settings.preferences
+            Task { [service] in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    AppLog.print("[selftest] can't open \(url.path)")
+                    return
+                }
+                do {
+                    let started = ContinuousClock.now
+                    let text = try await TextRecognizer.recognize(image, preferences: preferences)
+                    AppLog.print("[selftest] read in \((ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds]))):\n\(text)")
+                    guard let prepared = TextPreprocessor.prepare(text) else { return }
+                    let outcome = try await service.translate(prepared, preferences: preferences)
+                    AppLog.print("[selftest] → \(outcome.translation.text)")
+                } catch {
+                    AppLog.print("[selftest] failed: \(error)")
+                }
+            }
+        }
+        // `--selftest-area x,y,w,h` translates that screen area (AppKit coordinates) as if it had been dragged.
+        if let index = CommandLine.arguments.firstIndex(of: "--selftest-area"),
+           CommandLine.arguments.indices.contains(index + 1) {
+            let numbers = CommandLine.arguments[index + 1].split(separator: ",").compactMap { Double($0) }
+            if numbers.count == 4 {
+                translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
+            }
+        }
         // `--selftest-settings --snapshot <png>` opens Settings and saves a picture of it.
         if CommandLine.arguments.contains("--selftest-settings") {
             openSettings()
@@ -90,6 +127,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { [popup] in
                     try? await Task.sleep(for: .milliseconds(500))
                     popup.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
+                }
+            }
+        }
+        // `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>` shows that popup state.
+        if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup-state"),
+           CommandLine.arguments.indices.contains(index + 1), let screen = NSScreen.main {
+            let states: [String: PopupState] = ["reading-slowly": .readingSlowly, "screen-recording": .screenRecordingNeeded]
+            if let state = states[CommandLine.arguments[index + 1]] {
+                popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+                if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
+                   CommandLine.arguments.indices.contains(pathIndex + 1) {
+                    Task { [popup] in
+                        try? await Task.sleep(for: .milliseconds(500))
+                        popup.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
+                    }
                 }
             }
         }
@@ -115,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        HotKeyCenter.shared.unregister()
+        HotKeyCenter.shared.unregisterAll()
     }
 
     // MARK: - Settings
@@ -127,61 +179,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.show(SettingsView(
             settings: settings,
             apple: apple,
-            onShortcutChange: { [weak self] shortcut in self?.changeShortcut(to: shortcut) },
+            onShortcutChange: { [weak self] action, shortcut in self?.changeShortcut(action, to: shortcut) },
             onShortcutRecording: { [weak self] recording in self?.pauseHotKey(recording) }
         ))
     }
 
-    /// Registers `shortcut`; on failure keeps the current one. Returns an error message for Settings.
-    private func changeShortcut(to shortcut: Shortcut) -> String? {
-        let previous = settings.shortcut
+    /// Registers `shortcut` for `action`; on failure keeps the current one. Returns an error message for Settings.
+    private func changeShortcut(_ action: HotKeyAction, to shortcut: Shortcut) -> String? {
+        if let other = HotKeyAction.allCases.first(where: { $0 != action && settings.shortcut(for: $0) == shortcut }) {
+            return "Already used for \(other.title)."
+        }
+        let previous = settings.shortcut(for: action)
         do {
-            try registerHotKey(shortcut)
+            try registerHotKey(shortcut, for: action)
         } catch {
-            try? registerHotKey(previous)
+            try? registerHotKey(previous, for: action)
             return error.localizedDescription
         }
-        shortcutStore.save(shortcut)
-        shortcutStore.registrationNote = nil
-        settings.shortcut = shortcut
+        shortcutStore.save(shortcut, for: action)
+        shortcutStore.setRegistrationNote(nil, for: action)
+        settings.shortcuts[action] = shortcut
         return nil
     }
 
-    /// While the recorder listens, the current hotkey must not fire.
+    /// While the recorder listens, no hotkey may fire.
     private func pauseHotKey(_ paused: Bool) {
         if paused {
-            HotKeyCenter.shared.unregister()
+            HotKeyCenter.shared.unregisterAll()
         } else {
-            try? registerHotKey(settings.shortcut)
+            for action in HotKeyAction.allCases {
+                try? registerHotKey(settings.shortcut(for: action), for: action)
+            }
         }
     }
 
     // MARK: - Hotkey
 
-    private func registerHotKey(_ shortcut: Shortcut) throws {
-        try HotKeyCenter.shared.register(shortcut) { [weak self] in
-            self?.translateSelection(source: "hotkey")
+    private func registerHotKey(_ shortcut: Shortcut, for action: HotKeyAction) throws {
+        try HotKeyCenter.shared.register(shortcut, for: action) { [weak self] in
+            switch action {
+            case .translateSelection: self?.translateSelection(source: "hotkey")
+            case .translateArea: self?.translateArea(source: "hotkey")
+            }
         }
-        statusMenu?.updateShortcut(shortcut)
+        statusMenu?.updateShortcut(shortcut, for: action)
     }
 
-    /// Registers the saved shortcut at launch. If the default ⌥D is rejected by the system,
-    /// falls back to ⌃⌥D and remembers why, so Settings can show the reason later.
-    private func registerHotKey() {
-        let shortcut = settings.shortcut
+    /// Registers the saved shortcut at launch. If the default is rejected by the system, falls back
+    /// to the same key with ⌃ added and remembers why.
+    private func registerSavedHotKey(_ action: HotKeyAction) {
+        let shortcut = settings.shortcut(for: action)
         do {
-            try registerHotKey(shortcut)
-            shortcutStore.registrationNote = nil
-            log.info("Registered hotkey \(shortcut.displayString)")
+            try registerHotKey(shortcut, for: action)
+            shortcutStore.setRegistrationNote(nil, for: action)
+            log.info("Registered hotkey \(shortcut.displayString) for \(action.title)")
         } catch {
             log.error("Failed to register \(shortcut.displayString): \(error.localizedDescription)")
-            guard shortcut == .default else { return }
+            guard shortcut == action.defaultShortcut else { return }
+            let fallback = action.fallbackShortcut
             do {
-                try registerHotKey(.fallback)
-                settings.shortcut = .fallback
-                shortcutStore.registrationNote = "\(Shortcut.default.displayString) could not be registered on this macOS version, so \(Shortcut.fallback.displayString) is used instead."
-
-                log.info("Registered fallback hotkey \(Shortcut.fallback.displayString)")
+                try registerHotKey(fallback, for: action)
+                settings.shortcuts[action] = fallback
+                shortcutStore.setRegistrationNote(
+                    "\(shortcut.displayString) could not be registered on this macOS version, so \(fallback.displayString) is used instead.",
+                    for: action
+                )
+                log.info("Registered fallback hotkey \(fallback.displayString)")
             } catch {
                 log.error("Failed to register fallback hotkey: \(error.localizedDescription)")
             }
@@ -190,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Translation
 
-    /// Entry point for a translation request: grab the selection, show the popup, translate.
+    /// Entry point for ⌥D: grab the selection, show the popup, translate.
     private func translateSelection(source: String) {
         log.info("Translate selection triggered from \(source)")
         // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
@@ -199,22 +262,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popup.toggleDictionary()
             return
         }
+        areaSelection.cancel()
         currentTask?.cancel()
         // Close first: the popup is a key window, and a synthesized ⌘C must reach the user's app, not the popup.
-        popup.close()
+        // A screen-area popup also gives activation back to that app; wait for it before reading the selection.
+        let returningApp = popup.close()
         let pointer = NSEvent.mouseLocation
 
         let preferences = settings.preferences
-        currentTask = Task { [textGrabber, service, popup] in
+        currentTask = Task { [weak self, textGrabber, popup] in
             let clock = ContinuousClock()
             let started = clock.now
             let trace = RequestTrace(prefix: source)
-            var anchor = PopupAnchor.pointer(pointer)
             defer { trace.flush() }
             do {
+                if let returningApp {
+                    await FocusHandOff.waitUntilActive(returningApp)
+                }
                 let result = try await textGrabber.grab()
                 try Task.checkCancellation()
-                let grabbed = clock.now
                 let via = "\(result.appName) · \(result.method.rawValue)"
                 guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
                     trace.add("\(via) · no text selected")
@@ -223,17 +289,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 trace.add("\(via) · \(text.count) chars: \(text)")
                 trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
-                anchor = result.selectionBounds.map { .selection($0, pointer: pointer) } ?? .pointer(pointer)
+                trace.add("  grab \(Self.ms(clock.now - started))")
+                let anchor = result.selectionBounds.map { PopupAnchor.selection($0, pointer: pointer) } ?? .pointer(pointer)
                 popup.show(.loading, anchor: anchor)
-
-                let outcome = try await service.translate(text, preferences: preferences)
-                try Task.checkCancellation()
-                let translation = outcome.translation
-                popup.update(.result(translation))
-                let engine = outcome.engine.rawValue + (outcome.usedFallback ? " (fallback)" : "")
-                trace.add("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
-                trace.add("  grab \(Self.ms(grabbed - started)), translate \(Self.ms(clock.now - grabbed))")
-            } catch is CancellationError {
+                await self?.translate(text, preferences: preferences, trace: trace)
+            } catch where error is CancellationError || Task.isCancelled {
                 // A newer request replaced this one.
                 trace.discard()
             } catch {
@@ -241,14 +301,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let state: PopupState = (error as? TextGrabError) == .accessibilityNotGranted
                     ? .accessibilityNeeded
                     : .message(error.localizedDescription)
-                if popup.isVisible {
-                    popup.update(state)
-                } else {
-                    popup.show(state, anchor: anchor)
-                }
+                popup.show(state, anchor: .pointer(pointer))
             }
         }
     }
+
+    /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.
+    /// Pressing the hotkey again while selecting cancels.
+    private func translateArea(source: String) {
+        log.info("Translate screen area triggered from \(source)")
+        if areaSelection.isActive {
+            areaSelection.cancel()
+            return
+        }
+        currentTask?.cancel()
+        let returningApp = popup.close()
+        ScreenRecordingPermission.markAreaTranslationUsed()
+        // The first request shows the system prompt; until access is granted, explain and stop.
+        guard ScreenRecordingPermission.isGranted || ScreenRecordingPermission.request() else {
+            popup.show(.screenRecordingNeeded, anchor: .pointer(NSEvent.mouseLocation))
+            return
+        }
+        areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
+            guard let area else { return }
+            self?.translateText(in: area, source: source, focusReturnApp: previousApp)
+        }
+    }
+
+    /// - Parameter focusReturnApp: TransPop stays active while the popup is open (so Esc and ⌘C reach it);
+    ///   this app gets activation back when it closes.
+    private func translateText(in area: CGRect, source: String, focusReturnApp: NSRunningApplication? = nil) {
+        let preferences = settings.preferences
+        let anchor = PopupAnchor.selection(area, pointer: NSEvent.mouseLocation)
+        popup.show(.reading, anchor: anchor, focusReturnApp: focusReturnApp)
+        currentTask = Task { [weak self, popup] in
+            let clock = ContinuousClock()
+            let started = clock.now
+            let trace = RequestTrace(prefix: "\(source) area")
+            defer { trace.flush() }
+            do {
+                var raw: String
+                do {
+                    // When reading takes long (Vision compiles its model the first time, 12–26 s),
+                    // say why. A normal read takes ~100 ms and never shows the hint.
+                    let slowHint = Task {
+                        try? await Task.sleep(for: Self.slowReadingDelay)
+                        guard !Task.isCancelled else { return }
+                        popup.update(.readingSlowly)
+                    }
+                    defer { slowHint.cancel() }
+                    // The image only lives inside this block; it's released as soon as the text is read.
+                    let image = try await ScreenAreaCapture.capture(area)
+                    trace.add("captured \(Int(area.width))×\(Int(area.height)) pt → \(image.width)×\(image.height) px in \(Self.ms(clock.now - started))")
+                    raw = try await TextRecognizer.recognize(image, preferences: preferences)
+                }
+                try Task.checkCancellation()
+                trace.add("read in \(Self.ms(clock.now - started)): \(raw)")
+                guard let text = TextPreprocessor.prepare(raw) else {
+                    popup.update(.message("No text found in the selected area."))
+                    return
+                }
+                popup.update(.loading)
+                await self?.translate(text, preferences: preferences, trace: trace)
+            } catch where error is CancellationError || Task.isCancelled {
+                trace.discard()
+            } catch {
+                trace.add("Failed: \(error.localizedDescription)")
+                popup.update((error as? ScreenCaptureError) == .permissionDenied ? .screenRecordingNeeded : .message(error.localizedDescription))
+            }
+        }
+    }
+
+    /// Translates text that is already in the open popup's loading state, and shows the result.
+    private func translate(_ text: String, preferences: TranslationPreferences, trace: RequestTrace) async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        do {
+            let outcome = try await service.translate(text, preferences: preferences)
+            try Task.checkCancellation()
+            let translation = outcome.translation
+            popup.update(.result(translation))
+            let engine = outcome.engine.rawValue + (outcome.usedFallback ? " (fallback)" : "")
+            trace.add("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
+            trace.add("  translate \(Self.ms(clock.now - started))")
+        } catch where error is CancellationError || Task.isCancelled {
+            trace.discard()
+        } catch {
+            trace.add("Failed: \(error.localizedDescription)")
+            popup.update(.message(error.localizedDescription))
+        }
+    }
+
+    /// How long reading a screen area may take before the popup explains the wait.
+    private static let slowReadingDelay: Duration = .milliseconds(1500)
 
     private static func ms(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.milliseconds]))

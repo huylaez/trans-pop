@@ -5,6 +5,7 @@ import SwiftUI
 /// so there is always a working shortcut.
 struct ShortcutRecorderView: View {
     let shortcut: Shortcut
+    let defaultShortcut: Shortcut
     /// Applies a new shortcut; returns an error message when it can't be used.
     let onChange: (Shortcut) -> String?
     /// Called when recording starts / ends, so the current hotkey can be paused meanwhile.
@@ -26,15 +27,15 @@ struct ShortcutRecorderView: View {
                 .buttonStyle(.bordered)
                 .accessibilityLabel("Shortcut \(shortcut.displayString). Click to record a new one.")
 
-                if shortcut != .default {
+                if shortcut != defaultShortcut {
                     Button {
-                        message = onChange(.default)
+                        message = onChange(defaultShortcut)
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
                     }
                     .buttonStyle(.borderless)
-                    .help("Reset to \(Shortcut.default.displayString)")
-                    .accessibilityLabel("Reset shortcut to \(Shortcut.default.displayString)")
+                    .help("Reset to \(defaultShortcut.displayString)")
+                    .accessibilityLabel("Reset shortcut to \(defaultShortcut.displayString)")
                 }
             }
             if let message {

@@ -33,7 +33,7 @@ ditto build/DerivedData/Build/Products/Release/TransPop.app /Applications/TransP
 scripts/make-dmg.sh
 ```
 
-Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`.
+Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`, `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>`, `--selftest-ocr <image>`, `--selftest-area x,y,w,h`.
 
 ## Rules
 

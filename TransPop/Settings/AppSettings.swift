@@ -40,8 +40,8 @@ final class AppSettings {
     /// Shown under the engine picker after Apple was switched back to Google (not persisted).
     var engineNote: String?
 
-    /// The global hotkey (persisted by `ShortcutStore`).
-    var shortcut: Shortcut
+    /// The global hotkeys (persisted by `ShortcutStore`).
+    var shortcuts: [HotKeyAction: Shortcut]
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -67,7 +67,12 @@ final class AppSettings {
         }
         if defaults.object(forKey: Key.fallback) != nil { preferences.fallbackEnabled = defaults.bool(forKey: Key.fallback) }
         self.preferences = preferences
-        self.shortcut = ShortcutStore(defaults: defaults).load()
+        let store = ShortcutStore(defaults: defaults)
+        self.shortcuts = Dictionary(uniqueKeysWithValues: HotKeyAction.allCases.map { ($0, store.load($0)) })
+    }
+
+    func shortcut(for action: HotKeyAction) -> Shortcut {
+        shortcuts[action] ?? action.defaultShortcut
     }
 
     func setSource(_ source: SourceLanguage) { preferences.setSource(source) }
