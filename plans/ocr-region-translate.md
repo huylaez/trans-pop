@@ -1,6 +1,6 @@
 # Plan: translate a screen area (OCR)
 
-Status is tracked in [README.md](README.md).
+Status is tracked in [README.md](README.md). Shipped in 0.3; the decisions that still apply are in `DESIGN.md` → "6. Translate a screen area", which wins where this plan differs (e.g. Vision's document recognizer instead of own line joining, TransPop staying active while the popup is open).
 
 ## Goal
 
