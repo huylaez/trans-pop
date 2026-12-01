@@ -25,12 +25,11 @@ Plans for upcoming features, one Markdown file each. `plans/README.md` lists eve
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -derivedDataPath build/DerivedData build
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 
-# Install for daily use
-xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Release -derivedDataPath build/DerivedData build
-ditto build/DerivedData/Build/Products/Release/TransPop.app /Applications/TransPop.app
-
-# Release package (always ad-hoc signed)
+# Release package (signed with the project's "TransPop Signing" certificate)
 scripts/make-dmg.sh
+
+# Install for daily use: the same signature as releases, so permissions carry over
+ditto build/DerivedData-dmg/Build/Products/Release/TransPop.app /Applications/TransPop.app
 ```
 
 Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`, `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>`, `--selftest-ocr <image>`, `--selftest-area x,y,w,h`.
@@ -43,6 +42,6 @@ Debug-only checks without selecting text: `--selftest-service "<text>"`, `--self
 - Release builds print and log nothing: use `AppLog` / `RequestTrace`, never `print` or `Logger` directly.
 - Never set accessibility switches on other apps (`AXEnhancedUserInterface`, `AXManualAccessibility`); they cost the target app CPU/RAM.
 - Keep the Google session at TLS 1.2 (TLS 1.3 from an app bundle gets HTTP 429).
-- Published builds must not carry a developer identity: only `scripts/make-dmg.sh` produces release dmgs.
+- Published builds come only from `scripts/make-dmg.sh`, signed with the project's self-signed "TransPop Signing" certificate (pinned by hash in the script; see DESIGN.md → "Release signing"). Never an Apple-issued identity: no Apple ID or team ID in a published build. Never commit the certificate or its `.p12`.
 - Signing for local builds comes from the git-ignored `Config/Signing.local.xcconfig`; never commit a team ID.
 - Add or update unit tests with behavior changes.

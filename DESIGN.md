@@ -159,7 +159,7 @@ Press the app's own Copy menu item through AX instead of synthesizing keys. This
 - Accessibility: `AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt: true])` on first use; show a clear message linking to System Settings → Privacy & Security → Accessibility if denied.
 - `IsSecureEventInputEnabled()` (password fields, Terminal "Secure Keyboard Entry"): synthesized events are blocked → show an explicit error.
 - Skip grabbing when the frontmost app is this app itself.
-- Code signing: sign debug builds with a stable "Apple Development" certificate. Ad-hoc signatures change on every build and macOS then drops the Accessibility grant.
+- Code signing: sign debug builds with a stable "Apple Development" certificate, and releases with the project's "TransPop Signing" certificate (see "Release signing"). Ad-hoc signatures change on every build and macOS then drops the Accessibility grant.
 - The app is not sandboxed → not for the App Store; fine for personal use.
 
 #### Own implementation (decision)
@@ -211,7 +211,7 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 | Result (one word, dictionary data available) | The translation + a small "Dictionary ⌄" text button under it |
 | Dictionary expanded | See "Dictionary view" below |
 | Error | One short line in secondary text color, e.g. "No text selected." or "No text found in the selected area." |
-| Permission missing | What is needed and why + "Open System Settings ↗" (Accessibility for ⌥D, Screen Recording for ⌥⇧D) |
+| Permission missing | What is needed and why + a link. Accessibility (⌥D): "Grant access ›" asks macOS, which shows its own dialog with "Open System Settings". Screen Recording (⌥⇧D): "Open System Settings ↗" (macOS shows its dialog only the first time) |
 
 If the fallback engine was used, the popup looks the same; it is not announced.
 
@@ -269,7 +269,7 @@ Quit TransPop             ⌘Q
 
 One extra item per **missing** permission at the top, each opening its own pane, re-checked every time the menu opens:
 
-- "Grant Accessibility access…" (on macOS 27: "Grant Device Control and Data Access…") when Accessibility is missing.
+- "Grant Accessibility access…" (on macOS 27: "Grant Device Control and Data Access…") when Accessibility is missing. It only asks macOS (`AXIsProcessTrustedWithOptions` with the prompt option): macOS then shows its own dialog with "Open System Settings" and lists TransPop in the pane, every time access is missing, also when TransPop is already listed but switched off (seen 2026-12-01, macOS 27). Opening the pane as well, as before, showed both at once.
 - "Grant Screen Recording access…" when Screen Recording is missing **and** ⌥⇧D has been used at least once (`areaTranslate.used` in `UserDefaults`), so ⌥D-only users never see it.
 
 **Permission names.** macOS 27 lists the Accessibility permission in System Settings → Privacy & Security as "Device Control and Data Access" (same permission, same APIs and pane URL); macOS 26 still says "Accessibility". Text that names the pane (menu item, Settings row, popup message) uses the running version's name (`AccessibilityPermission.paneName()`). Screen Recording lives in the "Screen & System Audio Recording" pane on both.
@@ -503,6 +503,19 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 - Outside the official API's ToS → personal use only.
 - Not used: `client=webapp` requires a `tk` signature computed by Google's web JS and a periodically refreshed `TKK` value, which is fragile. `gtx` with `dt=bd&dt=md&dt=ex&dt=rm` already returns the same word data (tested).
 
+## Release signing
+
+Decision (2026-12-01, replaces "releases are signed ad hoc"): published builds are signed with the project's own **self-signed code-signing certificate "TransPop Signing"**, by `scripts/make-dmg.sh` only.
+
+- Why: macOS keys privacy permissions (Accessibility, Screen Recording) to an app's designated requirement. Ad hoc, that is the hash of the build (`cdhash`), so every update looked like a new app: the switch in System Settings stayed on but didn't apply, and users had to remove TransPop with "−" and grant again. Signed with the certificate, the requirement is `identifier "local.transpop.TransPop" and certificate leaf = H"2cfd3cdefb7909db5d54b88e7a0bbbb1437011e0"`, the same for every release, so permissions carry over.
+- Privacy: the certificate's subject is only `CN=TransPop Signing, C=VN`; no Apple ID, team ID, email or name. Gatekeeper treats the app like an ad-hoc one (not notarized; "Open Anyway" once).
+- Not an Apple Developer ID: that would need a paid account and puts the developer's name and team ID in every build.
+- The script builds ad hoc (no Apple identity can slip in), then re-signs with the certificate, pinned by its SHA-1 (`2CFD3CDEFB7909DB5D54B88E7A0BBBB1437011E0`); it refuses to package if the certificate is missing, another identity or a team ID is present, or the designated requirement differs.
+- The certificate (with its private key) lives in the maintainer's login keychain, valid until 2046. Backup: a password-protected `.p12`, kept outside the repo (`*.p12` is git-ignored). To sign on another Mac, import the `.p12` into the login keychain. If it is ever lost, a new certificate means users grant permissions once more, and the hash in the script must change.
+- Verified (2026-12-01, macOS 27): Accessibility granted to one signed build (CDHash `5261c2…`) still applied after installing a different build (`f83cbb…`, changed code) over it; ⌥D worked and Settings showed Granted without touching System Settings.
+- Migration: the first release signed this way (after 0.3, which was ad hoc) needs users to grant permissions one last time; its release notes say so.
+- The maintainer's daily install uses the same signed app (`build/DerivedData-dmg/.../TransPop.app`), so local updates keep permissions too. Debug builds use the developer's own Apple Development certificate (`Config/Signing.local.xcconfig`) and count as a different app.
+
 ## Other
 
 - Launch at login: `SMAppService.mainApp.register()`.
@@ -581,7 +594,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Multi-monitor and Spaces checks, permission-revoked-while-running, secure-input error text.
 - Manual test pass over the problem-app list in 2.1.
 
-**M9. Translate a screen area** (see "6. Translate a screen area" and `plans/ocr-region-translate.md`)
+**M9. Translate a screen area** (see "6. Translate a screen area"; plan: `plans/ocr-region-translate.md`, done) — shipped in 0.3 (2026-12-01)
 - Status (2026-12-01): implemented (second hotkey, overlay, ScreenCaptureKit capture, Vision document recognition, popup states, menu and Settings permission items, macOS 27 permission names); 16 new unit tests, including Vision on rendered English and Japanese text. Live check (2026-12-01): drag, capture, translation, crosshair, Esc/⌘C in the popup and focus hand-back work; multi-screen and full-screen apps not checked yet.
 
 **Later (not v1)**
