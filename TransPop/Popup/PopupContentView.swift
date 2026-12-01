@@ -19,7 +19,7 @@ enum PopupState: Equatable {
         switch self {
         case .reading: "Reading text…"
         case .readingSlowly:
-            "Reading text…\nThe first time can take up to 30 seconds while macOS prepares text recognition. After that it's quick."
+            "Reading text…\nThe first time can take up to 30 seconds while macOS prepares text recognition. You can close this; the preparation continues briefly in the background. After that it's quick."
         case .loading: "Translating…"
         case .result(let translation): translation.text
         case .message(let text): text

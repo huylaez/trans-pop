@@ -17,7 +17,11 @@ enum TextRecognitionError: LocalizedError, Equatable {
 /// reading order with their lines already joined (with spaces, or without for Chinese and Japanese).
 nonisolated enum TextRecognizer {
     /// Returns the paragraphs separated by blank lines, or an empty string when there is no text.
+    /// Waits for `ModelWarmUp` first; cancelling stops the wait and this request, not the warm-up.
     static func recognize(_ image: CGImage, preferences: TranslationPreferences) async throws -> String {
+        await ModelWarmUp.shared.waitUntilDone()
+        try Task.checkCancellation()
+
         var request = RecognizeDocumentsRequest()
         request.textRecognitionOptions.useLanguageCorrection = true
         if let languages = try recognitionLanguages(for: preferences, supported: supportedLanguages) {

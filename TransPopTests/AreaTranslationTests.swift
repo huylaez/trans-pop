@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+import Vision
 @testable import TransPop
 
 private func makeDefaults() -> UserDefaults {
@@ -180,5 +181,65 @@ struct PopupCloseTests {
         // Closing an already closed popup reports nothing, so a newer task isn't cancelled by mistake.
         popup.close()
         #expect(closed == 1)
+    }
+}
+
+private actor Counter {
+    private(set) var value = 0
+    func increment() { value += 1 }
+}
+
+struct ModelWarmUpTests {
+    @Test func runsOnceThenIsReady() async {
+        let runs = Counter()
+        let warmUp = ModelWarmUp(timeout: .seconds(5)) {
+            await runs.increment()
+            return true
+        }
+        await warmUp.waitUntilDone()
+        await warmUp.waitUntilDone()
+        #expect(await warmUp.state == .ready)
+        #expect(await runs.value == 1)
+    }
+
+    @Test func cancellingTheReadDoesNotStopThePreparation() async throws {
+        let warmUp = ModelWarmUp(timeout: .seconds(5)) {
+            try? await Task.sleep(for: .milliseconds(400))
+            return !Task.isCancelled
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let read = Task { await warmUp.waitUntilDone() }
+        try await Task.sleep(for: .milliseconds(50))
+        read.cancel()
+        await read.value
+        #expect(clock.now - started < .milliseconds(300))
+        #expect(await warmUp.state == .running)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(await warmUp.state == .ready)
+    }
+
+    @Test func timeoutStopsThePreparationAndAllowsARetry() async throws {
+        let runs = Counter()
+        let warmUp = ModelWarmUp(timeout: .milliseconds(100)) {
+            await runs.increment()
+            try? await Task.sleep(for: .seconds(10))
+            return !Task.isCancelled
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        await warmUp.waitUntilDone()
+        #expect(clock.now - started < .seconds(2))
+        #expect(await warmUp.state == .idle)
+        let retry = Task { await warmUp.waitUntilDone() }
+        try await Task.sleep(for: .milliseconds(30))
+        retry.cancel()
+        #expect(await runs.value == 2)
+    }
+
+    @Test func sampleImageHasReadableText() async throws {
+        let image = try #require(ModelWarmUp.sampleImage())
+        let documents = try await RecognizeDocumentsRequest().perform(on: image)
+        #expect(documents.first?.document.text.transcript.contains("text recognition") == true)
     }
 }
