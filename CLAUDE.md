@@ -10,6 +10,10 @@ macOS menu bar app: select text, press ⌥D, a popup shows the translation (dict
 - Decisions recorded there were made deliberately (often after measuring); don't reverse one without asking.
 - Update it in the same change when behavior or a decision changes.
 
+## plans/
+
+Plans for upcoming features, one Markdown file each (e.g. `plans/ocr-region-translate.md`), with a status line at the top. Before working on a feature, read its plan; follow its milestones and update the status as they land. When a feature ships, move the decisions that still apply into `DESIGN.md` and mark the plan as done.
+
 ## Commands
 
 ```bash
