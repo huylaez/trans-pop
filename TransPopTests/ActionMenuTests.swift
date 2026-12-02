@@ -7,12 +7,12 @@ struct ActionMenuModelTests {
 
     @Test func withASelectionEverythingIsEnabledAndTheFirstItemHighlighted() {
         let model = ActionMenuModel(hasSelection: true, translateTitle: "Translate to Vietnamese")
-        #expect(model.items.map { $0.action } == [.translateSelection, .fixGrammar, .polish, .translateArea, .fixGrammarArea])
+        #expect(model.items.map { $0.action } == [.translateSelection, .translateTo, .fixGrammar, .polish, .translateArea, .fixGrammarArea])
         #expect(model.items.allSatisfy { $0.isEnabled })
         #expect(model.items[0].title == "Translate to Vietnamese")
         #expect(model.highlightedAction == .translateSelection)
         #expect(model.hint == nil)
-        #expect(model.areaStart == 3)
+        #expect(model.areaStart == 4)
     }
 
     @Test func withoutASelectionOnlyScreenAreaItemsWork() {
@@ -30,6 +30,7 @@ struct ActionMenuModelTests {
         #expect(model.command(keyCode: letterKey, characters: "D", shift: true) == .run(.translateArea))
         #expect(model.command(keyCode: letterKey, characters: "g", shift: false) == .run(.fixGrammar))
         #expect(model.command(keyCode: letterKey, characters: "p", shift: false) == .run(.polish))
+        #expect(model.command(keyCode: letterKey, characters: "l", shift: false) == .run(.translateTo))
         #expect(model.command(keyCode: letterKey, characters: "x", shift: false) == .ignore)
         #expect(model.command(keyCode: returnKey, characters: "\r", shift: false) == .runHighlighted)
         #expect(model.command(keyCode: upKey, characters: nil, shift: false) == .moveUp)
@@ -47,9 +48,11 @@ struct ActionMenuModelTests {
 
         var full = ActionMenuModel(hasSelection: true, translateTitle: "x")
         full.moveHighlight(by: 1)
-        #expect(full.highlightedAction == .fixGrammar)
+        #expect(full.highlightedAction == .translateTo)
         full.highlight(0)
         #expect(full.highlightedAction == .translateSelection)
+        full.highlight(.polish)
+        #expect(full.highlightedAction == .polish)
     }
 
     @Test func keyLabels() {
@@ -70,5 +73,48 @@ struct ActionMenuTitleTests {
         #expect(HotKeyAction.actionMenu.defaultShortcut.displayString == "⌥E")
         #expect(HotKeyAction.actionMenu.fallbackShortcut.displayString == "⌃⌥E")
         #expect(HotKeyAction.actionMenu.title == "Action menu")
+    }
+}
+
+@MainActor
+struct LanguageChooserTests {
+    @Test func recentLanguagesComeFirstAndTheLatestIsHighlighted() {
+        let chooser = LanguageChooser(recents: [.english, .japanese])
+        #expect(chooser.sections.map { $0.title } == ["Recent", "All languages"])
+        #expect(chooser.highlightedLanguage == .english)
+        chooser.moveHighlight(by: 1)
+        #expect(chooser.highlightedLanguage == .japanese)
+    }
+
+    @Test func searchFiltersAndResetsTheHighlight() {
+        let chooser = LanguageChooser(recents: [.english])
+        chooser.moveHighlight(by: 3)
+        chooser.query = "tieng"
+        #expect(chooser.rows == [.vietnamese])
+        #expect(chooser.highlightedLanguage == .vietnamese)
+        chooser.query = "klingon"
+        #expect(chooser.rows.isEmpty)
+        #expect(chooser.highlightedLanguage == nil)
+    }
+
+    @Test func withoutRecentsTheListStartsAtTheTop() {
+        let chooser = LanguageChooser(recents: [])
+        #expect(chooser.sections.count == 1)
+        #expect(chooser.highlightedLanguage == Language.sortedByName.first)
+        chooser.moveHighlight(by: -1)
+        #expect(chooser.highlightedLanguage == Language.sortedByName.first)
+    }
+}
+
+struct RecentLanguagesTests {
+    @Test func keepsTheLastThreeMostRecentFirst() {
+        let recents = RecentLanguages(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
+        recents.add(.english)
+        recents.add(.japanese)
+        recents.add(.french)
+        recents.add(.english)
+        #expect(recents.languages == [.english, .french, .japanese])
+        recents.add(.korean)
+        #expect(recents.languages == [.korean, .english, .french])
     }
 }

@@ -248,7 +248,6 @@ Visual rules:
 | | Translate screen area | Same control (default `⌥⇧D`) |
 | Translation | Translate from | Searchable list: Detect language (default) + 33 languages |
 | | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
-| | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
 | Engines | Translation engine | Pop-up: **Google** (default) / **Apple**; Apple listed only per "Engines" availability rules |
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
 | | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
@@ -325,7 +324,6 @@ Two independent choices in Settings:
 | `unsupported` | not listed |
 
 - From = Detect language: Apple is offered when at least one installed pair translates into the target language. At translation time the source is detected locally (`NLLanguageRecognizer`); if that pair isn't installed, this counts as an Apple failure (→ fallback).
-- Reverse on: the reversed pair (into → from) must also be installed when it is used; otherwise → fallback.
 - If Apple is selected and becomes unavailable for the current pair (languages changed, pack removed), the setting switches back to Google and Settings shows "Apple isn't available for ‹from› → ‹into›, so Google is used."
 
 **Fallback** (toggle "Use the other engine when one fails", default on):
@@ -352,21 +350,14 @@ Extras:
 
 Pickers are buttons that open a popover with a search field. Search matches the English name, the language's own name ("Tiếng Việt", "日本語") and the code, ignoring case and accents; Return picks the first match.
 
-### Direction rules (From / Into / Reverse)
+### Direction rules (From / Into)
 
-Settings: `from` = `auto` or a language; `into` = a language (never `auto`); `reverse` = Bool, default `false`.
+Settings: `from` = `auto` or a language; `into` = a language (never `auto`).
 
 - `from` and `into` can never be equal. Picking the language already used by the other picker swaps them, like Google Translate's swap button; if `from` was `auto`, `into` takes the first language in the list that differs.
-- `reverse` is only available when `from` is a concrete language. With `from = auto` the toggle is disabled and greyed, with the hint "Choose a language in "Translate from" to use this." Its value is kept, so it returns when a language is picked again.
-- Labels follow the selection: "Reverse when text is in ‹into›" / "Translates ‹into› → ‹from› instead."
-
-Resolving one request:
-
-- **`reverse` off, or `from = auto`:** no local detection. Send one request with `sl = from`, `tl = into` and show whatever comes back.
-- **`reverse` on (so `from` is a concrete language):**
-  1. Detect the selection's language locally with `NLLanguageRecognizer` (offline, instant). Treat it as known only if confidence ≥ 0.8 and the text has ≥ 2 words or contains script-specific characters (e.g. Vietnamese diacritics).
-  2. Known and equal to `into` → send `sl = into`, `tl = from`. Known and anything else → send `sl = from`, `tl = into`.
-  3. Unknown → send `sl = auto`, `tl = into` (a concrete `sl` would make Google echo it back in `src`, hiding the real language). If the response's `src == into`, send a second request with `sl = into`, `tl = from`; otherwise use the first response. This is the only case that costs two requests.
+- ⌥D always translates `from` → `into`: one request with `sl = from`, `tl = into`, no local detection (Apple with `from = auto` detects the source, see "Engines").
+- The other direction, or any other language, goes through the action menu: ⌥E → Translate to… (`sl = auto`, `tl` = the picked language; the last 3 picks are listed first and the latest is highlighted, so ⌥E L Return repeats it).
+- Removed 2026-12-02 (plan 2): the "Reverse when text is in ‹into›" toggle, which detected the selection's language to pick the direction. Text mixing two languages went by whichever dominated, and when the detection was unsure Google decided, sometimes after a second request, so the direction was hard to predict. The stored `translation.reverse` value is deleted at launch.
 
 The popup always shows the translation as returned, even when it equals the input (e.g. the text was already in the target language). No special "already translated" message.
 
@@ -379,7 +370,7 @@ For text that can't be selected: images, videos, scanned PDFs, games. Plan and m
 - **Overlay** (`Capture/RegionSelectionOverlay.swift`): one borderless non-activating panel per screen at `.screenSaver` level, over full-screen apps; dimmed 22 %, crosshair, the area undimmed with a white border and its size in points. Esc, a right-click or a drag under 4 pt cancels. A drag stays on the screen it started on. macOS only lets the active app change the pointer (a non-activating overlay kept the arrow), so TransPop activates itself while selecting. Cancel → activation goes straight back to the app that was active before (`yieldActivation(to:)` + `activate()`). After a drag, TransPop **stays active until the popup closes**, so the popup is an ordinary key window (Esc, ⌘C), and closing it (Esc, a hotkey) gives activation back; closing by clicking into another app doesn't, since that app activates itself. Meanwhile the user's app looks inactive (grey title bar and selection), accepted as the cost. Tried first and rejected (2026-12-01): handing activation back before showing the popup, even after waiting for the other app to report `isActive`. AppKit then reported the popup as key, but macOS kept sending keys to the other app, so Esc and ⌘C didn't reach the popup. ⌥D while such a popup is open waits for the user's app to be active again before reading its selection.
 - **Capture** (`Capture/ScreenAreaCapture.swift`): `SCScreenshotManager.captureImage(contentFilter:configuration:)` with a filter for the display that excludes TransPop's own windows (overlay, popup), `sourceRect` in display-local top-left points, at the display's pixel scale, without the cursor. **In memory only**: the image is never written to disk and is released as soon as the text is read.
 - **Reading** (`Capture/TextRecognizer.swift`): Vision `RecognizeDocumentsRequest` (macOS 26), on the Mac. Chosen over `RecognizeTextRequest` (line by line) because it returns paragraphs in reading order with their lines already joined: with spaces for Latin text, without for Chinese and Japanese. Paragraphs are joined with blank lines.
-  - Languages: "Translate from" = Detect language → Vision detects; a concrete language → read that language (plus the "Translate into" language when Reverse is active). A language Vision can't read (Greek, Hebrew, Hungarian, Khmer, Lao, Filipino) → the popup says so instead of returning garbage. Vision's list is matched by language code and script (Vision's Vietnamese is `vi-VT`).
+  - Languages: "Translate from" = Detect language → Vision detects; a concrete language → read that language. A language Vision can't read (Greek, Hebrew, Hungarian, Khmer, Lao, Filipino) → the popup says so instead of returning garbage. Vision's list is matched by language code and script (Vision's Vietnamese is `vi-VT`).
   - Measured (2026-12-01, macOS 27): ~80–130 ms for a paragraph. The very first recognition takes 12–26 s, once: the recognition models ship with macOS (`TextRecognition.framework`, the same as Live Text, nothing downloaded), and Vision compiles them for this app into `~/Library/Caches/<bundle id>/com.apple.e5rt.e5bundlecache` (4.3 MB). Later launches reuse that cache.
   - **Model preparation** (`Capture/ModelWarmUp.swift`, 2026-12-01): cancelling a recognition while Vision prepares its models throws the work away (measured: cancelled at 2 s and 8 s, the next run still took 29.5 s), so users who always pressed Esc while waiting would never get past it. The first read of each launch therefore first runs a separate recognition of a small sample image ("Preparing text recognition", drawn with Core Text), which closing the popup does **not** cancel; it stops after 60 s at most and is tried again on the next read if it failed or timed out. Capture, the user's own recognition and the translation request are still cancelled at once. It starts only after the drag (not when ⌥⇧D is pressed, not at launch). With the models already cached it takes ~0.1 s. The sample is Latin text, so other scripts (Chinese, Japanese, Korean) may still need their own preparation on their first read; not measured.
   - Resources: nothing runs in the background and there is no separate process; Vision loads the model into TransPop only when ⌥⇧D reads an area. Memory footprint 16 MB → 31 MB after the first recognition and it stays there (Vision keeps the model loaded); 0 % CPU when idle.
@@ -574,17 +565,17 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Status (2026-11-29): implemented (SwiftUI `DictionaryView` hosted in the popup, `AVSpeechSynthesizer` speaker, hotkey toggles). Layout checked with a debug snapshot (`--selftest-popup <word> --expanded --snapshot <png>`); live check pending.
 
 **M6. Settings, direction rules and engines**
-- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (disabled when From = Detect language, dynamic labels), Translation engine (Google / Apple with availability states), Dictionary engine (Google), fallback toggle, Launch at login (`SMAppService`), Accessibility status.
+- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (removed in plan 2), Translation engine (Google / Apple with availability states), Dictionary engine (Google), fallback toggle, Launch at login (`SMAppService`), Accessibility status.
 - `AppleTranslator` (`TranslationSession(installedSource:target:)`) and an `EngineAvailability` check per pair.
 - `TranslationService` that resolves the direction, picks the engine, applies two-way fallback, and fetches dictionary data in parallel for single words.
 - Persist in `UserDefaults`.
-- `DirectionResolver`: no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
+- `DirectionResolver` (removed in plan 2 with Reverse): no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
 - Unit tests for the resolver (each row of "Direction rules") and for engine selection / fallback with stub engines.
 - Done when: all mockup states of the Settings boards can be reproduced, the popup follows them, and with Google failing (e.g. Wi-Fi off with On-Device Mode on and the languages downloaded) the popup still translates through Apple.
 - Status (2026-11-30): implemented (`AppSettings`, `SettingsView` + `ShortcutRecorderView`, `AppleTranslator`, `LanguageDetector`, `DirectionResolver`, `TranslationService`); 27 new unit tests. Settings layout checked with a debug snapshot (`--selftest-settings --snapshot <png>`); live check pending.
 
 **M7. Cache**
-- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, Reverse, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
+- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
 - Not cached: failures, answers from the fallback engine (so the primary is tried again next time), and single words whose dictionary data didn't arrive.
 - Done when: repeating a lookup returns instantly without a network request.
 - Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.

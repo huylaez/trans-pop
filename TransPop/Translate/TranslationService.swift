@@ -8,7 +8,7 @@ struct TranslationOutcome {
     var usedFallback: Bool
 }
 
-/// Resolves the direction, runs the chosen engine, falls back to the other one on failure, and
+/// Translates From → Into with the chosen engine, falls back to the other one on failure, and
 /// adds dictionary data for single words (see DESIGN.md, "Engines" and "Direction rules").
 struct TranslationService {
     let google: Translator
@@ -112,18 +112,10 @@ struct TranslationService {
 
     // MARK: - Google
 
-    /// Google returns dictionary data in the same response, so nothing else is needed for words.
+    /// One request with the settings as they are. Google returns dictionary data in the same
+    /// response, so nothing else is needed for words.
     private func translateWithGoogle(_ text: String, _ preferences: TranslationPreferences) async throws -> Translation {
-        let detected = preferences.isReverseActive ? detector.detect(text) : nil
-        let plan = DirectionResolver.plan(for: preferences, detected: detected)
-        let translation = try await google.translate(text, from: plan.source, to: plan.target.googleCode)
-
-        if let check = plan.reverseCheck,
-           let reported = translation.detectedSource.flatMap(Language.init(code:)),
-           reported == check.from {
-            return try await google.translate(text, from: check.from.googleCode, to: check.to.googleCode)
-        }
-        return translation
+        try await google.translate(text, from: preferences.source.googleCode, to: preferences.target.googleCode)
     }
 
     // MARK: - Apple
@@ -156,9 +148,7 @@ struct TranslationService {
     private func appleDirection(for text: String, _ preferences: TranslationPreferences) async throws -> (Language, Language) {
         let into = preferences.target
         if let from = preferences.source.language {
-            guard preferences.reverse else { return (from, into) }
-            let detected = detector.detect(text) ?? detector.bestGuess(text, among: [from, into])
-            return detected == into ? (into, from) : (from, into)
+            return (from, into)
         }
 
         // Detect first and check only that pair; scan every installed source only when unsure.

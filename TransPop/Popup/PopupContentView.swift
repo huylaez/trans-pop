@@ -15,6 +15,8 @@ enum PopupState: Equatable {
     case rewrite(RewritePresentation)
     /// The action menu (⌥E).
     case actionMenu(ActionMenuModel)
+    /// The action menu's "Translate to…" language list.
+    case languageList(LanguageChooser)
     case message(String)
     /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
     case accessibilityNeeded
@@ -30,7 +32,7 @@ enum PopupState: Equatable {
         case .working(let text): text
         case .result(let translation): translation.text
         case .rewrite(let presentation): presentation.output
-        case .actionMenu: ""
+        case .actionMenu, .languageList: ""
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
         case .screenRecordingNeeded:
@@ -47,7 +49,7 @@ enum PopupState: Equatable {
     /// Loading and messages use the secondary text color; results use the primary one.
     var isSecondary: Bool {
         switch self {
-        case .result, .rewrite, .actionMenu: false
+        case .result, .rewrite, .actionMenu, .languageList: false
         default: true
         }
     }
@@ -197,6 +199,11 @@ final class PopupContentView: NSView {
 
     /// Shows the action menu and returns its size.
     func applyMenu(_ view: ActionMenuView) -> CGSize {
+        applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
+    }
+
+    /// Shows the "Translate to…" list and returns its size.
+    func applyLanguageList(_ view: LanguageListView) -> CGSize {
         applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
     }
 

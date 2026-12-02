@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (Vision stops at once, even while preparing its model) and the translation request.
         popup.onClose = { [weak self] in self?.currentTask?.cancel() }
         popup.onChooseAction = { [weak self] action in self?.run(action, source: "action menu") }
+        popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
+        popup.onLeaveLanguageList = { [weak self] in self?.returnToActionMenu() }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -174,12 +176,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-action-menu [--no-selection] [--dark] --snapshot <png>` shows the action menu.
+        // `--selftest-action-menu [--no-selection | --languages] [--dark] --snapshot <png>` shows the
+        // action menu, or its "Translate to…" list.
         if CommandLine.arguments.contains("--selftest-action-menu"), let screen = NSScreen.main {
             if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
             let model = ActionMenuModel(hasSelection: !CommandLine.arguments.contains("--no-selection"),
                                         translateTitle: Self.translateTitle(for: settings.preferences))
-            popup.show(.actionMenu(model), anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            let state: PopupState = CommandLine.arguments.contains("--languages")
+                ? .languageList(LanguageChooser(recents: [.english, .japanese, .french]))
+                : .actionMenu(model)
+            popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
             if let path = Self.argument(after: "--snapshot") {
                 Task { [popup] in
                     try? await Task.sleep(for: .milliseconds(500))
@@ -303,10 +309,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let selection = popup.isShowingActionMenu ? menuSelection : nil
         menuSelection = nil
         switch action {
+        case .translateTo:
+            // Only offered in the action menu, with a selection; the list keeps it for the pick.
+            guard let selection else { return }
+            menuSelection = selection
+            popup.show(.languageList(LanguageChooser(recents: recentLanguages.languages)), anchor: selection.anchor)
         case .translateSelection:
             if let selection {
                 runOnGrabbed(selection, source: source) { [weak self] raw, anchor, trace in
-                    await self?.showTranslation(of: raw, anchor: anchor, trace: trace)
+                    guard let self else { return }
+                    await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace)
                 }
             } else {
                 translateSelection(source: source)
@@ -333,6 +345,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The selection grabbed when the action menu opened, used by the action chosen in it.
     private var menuSelection: GrabbedSelection?
+    private let recentLanguages = RecentLanguages()
+
+    /// "Translate to…": translates the menu's selection into the picked language, from whatever
+    /// language it is in, and remembers the pick.
+    private func translateMenuSelection(into language: Language) {
+        guard let selection = menuSelection else { return }
+        menuSelection = nil
+        recentLanguages.add(language)
+        let preferences = settings.preferences.into(language)
+        runOnGrabbed(selection, source: "action menu") { [weak self] raw, anchor, trace in
+            await self?.showTranslation(of: raw, anchor: anchor, preferences: preferences, trace: trace)
+        }
+    }
+
+    /// Esc in "Translate to…": back to the menu, with "Translate to…" highlighted.
+    private func returnToActionMenu() {
+        guard let selection = menuSelection else { popup.close(); return }
+        var model = ActionMenuModel(hasSelection: true, translateTitle: Self.translateTitle(for: settings.preferences))
+        model.highlight(.translateTo)
+        popup.show(.actionMenu(model), anchor: selection.anchor)
+    }
 
     /// Entry point for ⌥E: grab the selection first (the menu takes key focus, which would catch
     /// the simulated ⌘C of the last-resort grab), then show the menu next to it.
@@ -374,12 +407,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// "Translate to Vietnamese", or "Translate English ⇄ Vietnamese" while Reverse is on.
+    /// "Translate to Vietnamese": what ⌥D does, named after "Translate into".
     static func translateTitle(for preferences: TranslationPreferences) -> String {
-        if preferences.isReverseActive, let from = preferences.source.language {
-            return "Translate \(from.displayName) ⇄ \(preferences.target.displayName)"
-        }
-        return "Translate to \(preferences.target.displayName)"
+        "Translate to \(preferences.target.displayName)"
     }
 
     // MARK: - Selection
@@ -469,18 +499,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         runOnSelection(source: source) { [weak self] raw, anchor, trace in
-            await self?.showTranslation(of: raw, anchor: anchor, trace: trace)
+            guard let self else { return }
+            await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace)
         }
     }
 
     /// Shows the loading popup at `anchor` and translates the selected text into it.
-    private func showTranslation(of raw: String, anchor: PopupAnchor, trace: RequestTrace) async {
+    private func showTranslation(of raw: String, anchor: PopupAnchor, preferences: TranslationPreferences,
+                                 trace: RequestTrace) async {
         guard let text = TextPreprocessor.prepare(raw) else {
             popup.show(.message("No text selected."), anchor: anchor)
             return
         }
         popup.show(.loading, anchor: anchor)
-        await translate(text, preferences: settings.preferences, trace: trace)
+        await translate(text, preferences: preferences, trace: trace)
     }
 
     /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.

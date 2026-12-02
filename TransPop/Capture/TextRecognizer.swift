@@ -47,17 +47,12 @@ nonisolated enum TextRecognizer {
     }
 
     /// The languages to read, or nil to let Vision detect them ("Translate from" is Detect language).
-    /// With Reverse on, text may be in either language, so both are read.
     static func recognitionLanguages(for preferences: TranslationPreferences, supported: [Locale.Language]) throws -> [Locale.Language]? {
         guard let source = preferences.source.language else { return nil }
         guard let sourceLanguage = match(source, in: supported) else {
             throw TextRecognitionError.unsupportedLanguage(source)
         }
-        var languages = [sourceLanguage]
-        if preferences.isReverseActive, let target = match(preferences.target, in: supported) {
-            languages.append(target)
-        }
-        return languages
+        return [sourceLanguage]
     }
 
     /// Vision's entry for `language`, compared by language code and script (regions differ, e.g. "vi-VT").

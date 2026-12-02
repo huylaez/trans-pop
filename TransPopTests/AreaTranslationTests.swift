@@ -95,13 +95,11 @@ struct RecognitionLanguageTests {
         #expect(try TextRecognizer.recognitionLanguages(for: preferences, supported: supported) == nil)
     }
 
-    @Test func readsTheSourceLanguageAndTheTargetWhenReversing() throws {
-        var preferences = TranslationPreferences(source: .language(.english), target: .vietnamese)
-        #expect(try TextRecognizer.recognitionLanguages(for: preferences, supported: supported)?.count == 1)
-        preferences.reverse = true
+    @Test func readsOnlyTheSourceLanguage() throws {
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese)
         let languages = try TextRecognizer.recognitionLanguages(for: preferences, supported: supported)
-        #expect(languages?.count == 2)
-        #expect(languages?.last?.languageCode == .vietnamese)
+        #expect(languages?.count == 1)
+        #expect(languages?.first?.languageCode == .english)
     }
 
     @Test func unsupportedSourceLanguageIsReported() {

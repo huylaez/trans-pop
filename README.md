@@ -5,7 +5,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision.
 - Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
-- Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
+- Translate from any of 33 languages (or detect the language) into any of them.
 - No third-party dependencies: Apple frameworks only.
 
 <table>
@@ -103,7 +103,7 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcuts, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, launch at login, permissions.
 
 <details>
 <summary>Settings window</summary>
@@ -121,7 +121,7 @@ Settings: shortcuts, Translate from / into (searchable), reverse direction, tran
    3. A synthesized ⌘C.
 
    Steps 2 and 3 back up the clipboard first and restore it afterwards when it is safe to do so.
-3. **Translation** through `TranslationService`: picks the direction (From / Into / Reverse), the engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
+3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
 

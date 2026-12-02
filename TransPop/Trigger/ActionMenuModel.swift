@@ -33,6 +33,10 @@ nonisolated struct ActionMenuModel: Equatable, Sendable {
 
     func isHighlighted(_ index: Int) -> Bool { index == highlighted }
 
+    mutating func highlight(_ action: AppAction) {
+        if let index = items.firstIndex(where: { $0.action == action }) { highlight(index) }
+    }
+
     mutating func highlight(_ index: Int) {
         guard items.indices.contains(index), items[index].isEnabled else { return }
         highlighted = index

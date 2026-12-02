@@ -19,6 +19,10 @@ final class PopupController {
     var onClose: (() -> Void)?
     /// Called when an action is chosen in the action menu (by key or click).
     var onChooseAction: ((AppAction) -> Void)?
+    /// Called when a language is picked in "Translate to…".
+    var onChooseLanguage: ((Language) -> Void)?
+    /// Called when Esc leaves "Translate to…" (back to the menu).
+    var onLeaveLanguageList: (() -> Void)?
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
     private var focusReturnApp: NSRunningApplication?
 
@@ -129,6 +133,11 @@ final class PopupController {
                 onHover: { [weak self] index in self?.updateMenu { $0.highlight(index) } },
                 onChoose: { [weak self] action in self?.onChooseAction?(action) }
             ))
+        } else if case .languageList(let chooser) = state {
+            size = content.applyLanguageList(LanguageListView(
+                chooser: chooser,
+                onChoose: { [weak self] language in self?.onChooseLanguage?(language) }
+            ))
         } else if case .rewrite(let presentation) = state {
             size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 RewriteFooterView(
@@ -175,6 +184,9 @@ final class PopupController {
 
     /// The action menu's keys: a letter runs its item, ↑ ↓ move, Return runs the highlighted one.
     private func handleMenuKey(_ event: NSEvent) -> Bool {
+        if case .languageList(let chooser) = state {
+            return handleLanguageListKey(event, chooser: chooser)
+        }
         guard case .actionMenu(let model) = state else { return false }
         let command = model.command(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
                                     shift: event.modifierFlags.contains(.shift))
@@ -190,6 +202,18 @@ final class PopupController {
         case .ignore:
             // Esc still closes; anything else is swallowed so it never reaches another view.
             return Int(event.keyCode) != 53
+        }
+        return true
+    }
+
+    /// ↑ ↓ move, Return picks, Esc goes back to the menu; every other key goes to the search field.
+    private func handleLanguageListKey(_ event: NSEvent, chooser: LanguageChooser) -> Bool {
+        switch Int(event.keyCode) {
+        case 126: chooser.moveHighlight(by: -1)
+        case 125: chooser.moveHighlight(by: 1)
+        case 36, 76: if let language = chooser.highlightedLanguage { onChooseLanguage?(language) }
+        case 53: onLeaveLanguageList?()
+        default: return false
         }
         return true
     }

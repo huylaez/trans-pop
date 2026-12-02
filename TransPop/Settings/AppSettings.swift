@@ -5,13 +5,18 @@ import Observation
 nonisolated struct TranslationPreferences: Hashable, Sendable {
     var source: SourceLanguage = .auto
     var target: Language = .vietnamese
-    var reverse = false
     var engine: TranslationEngineKind = .google
     var dictionaryEngine: DictionaryEngineKind = .google
     var fallbackEnabled = true
 
-    /// Reverse only applies when "Translate from" is a concrete language.
-    var isReverseActive: Bool { reverse && source != .auto }
+    /// The same settings translating into `language` from whatever the text is in
+    /// (the action menu's "Translate to…").
+    func into(_ language: Language) -> TranslationPreferences {
+        var preferences = self
+        preferences.source = .auto
+        preferences.target = language
+        return preferences
+    }
 
     /// Setting "Translate from": picking the target language swaps the two.
     mutating func setSource(_ newSource: SourceLanguage) {
@@ -48,7 +53,8 @@ final class AppSettings {
     private enum Key {
         static let source = "translation.source"
         static let target = "translation.target"
-        static let reverse = "translation.reverse"
+        /// Removed with Reverse (plan 2); deleted from old installs at launch.
+        static let removedReverse = "translation.reverse"
         static let engine = "translation.engine"
         static let dictionaryEngine = "dictionary.engine"
         static let fallback = "translation.fallback"
@@ -60,7 +66,7 @@ final class AppSettings {
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }
         if preferences.source == .language(preferences.target) { preferences.source = .auto }
-        preferences.reverse = defaults.bool(forKey: Key.reverse)
+        defaults.removeObject(forKey: Key.removedReverse)
         if let engine = defaults.string(forKey: Key.engine).flatMap(TranslationEngineKind.init(rawValue:)) { preferences.engine = engine }
         if let dictionary = defaults.string(forKey: Key.dictionaryEngine).flatMap(DictionaryEngineKind.init(rawValue:)) {
             preferences.dictionaryEngine = dictionary
@@ -77,7 +83,6 @@ final class AppSettings {
 
     func setSource(_ source: SourceLanguage) { preferences.setSource(source) }
     func setTarget(_ target: Language) { preferences.setTarget(target) }
-    func setReverse(_ reverse: Bool) { preferences.reverse = reverse }
     func setFallbackEnabled(_ enabled: Bool) { preferences.fallbackEnabled = enabled }
     func setDictionaryEngine(_ engine: DictionaryEngineKind) { preferences.dictionaryEngine = engine }
 
@@ -96,7 +101,6 @@ final class AppSettings {
     private func save() {
         defaults.set(preferences.source.storageValue, forKey: Key.source)
         defaults.set(preferences.target.rawValue, forKey: Key.target)
-        defaults.set(preferences.reverse, forKey: Key.reverse)
         defaults.set(preferences.engine.rawValue, forKey: Key.engine)
         defaults.set(preferences.dictionaryEngine.rawValue, forKey: Key.dictionaryEngine)
         defaults.set(preferences.fallbackEnabled, forKey: Key.fallback)
