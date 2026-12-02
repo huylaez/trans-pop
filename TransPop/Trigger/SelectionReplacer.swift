@@ -22,16 +22,39 @@ final class SelectionReplacer {
         case pasteMenu = "Paste menu item"
     }
 
+    /// How long to wait for the app to report its selection again after the popup closes.
+    /// Measured 2026-12-02: a Chromium-based app (the Claude app) reported no focused element right
+    /// after the popup (the key window) closed and its selection again within 100 ms; Edge and
+    /// AppKit apps report it at once.
+    static let focusReturnTimeout: Duration = .milliseconds(500)
+
+    /// Runs `check` until it returns nil (match) or `timeout` passes; returns the last mismatch.
+    static func waitForMatch(timeout: Duration, interval: Duration = .milliseconds(20),
+                             check: () -> String?) async -> String? {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        var mismatch = check()
+        while mismatch != nil, clock.now < deadline {
+            try? await Task.sleep(for: interval)
+            mismatch = check()
+        }
+        return mismatch
+    }
+
     private let pasteboardGuard = PasteboardGuard()
     private let pasteMenu = EditMenuAction.paste
     private let log = AppLog(category: "replace")
 
     func replace(_ target: SelectionTarget, with text: String) async -> Outcome {
         target.appElement.setMessagingTimeout(0.5)
-        guard target.isUnchanged() else {
+        let clock = ContinuousClock()
+        let started = clock.now
+        if let mismatch = await Self.waitForMatch(timeout: Self.focusReturnTimeout, check: { target.mismatch() }) {
+            log.info("Selection changed since the grab: \(mismatch)")
             copy(text)
             return .selectionChanged
         }
+        log.info("Selection unchanged since the grab (checked after \((clock.now - started).formatted(.units(allowed: [.milliseconds]))))")
         if let focused = target.focused, writeThroughAccessibility(text, into: focused) {
             return .replaced(.accessibility)
         }

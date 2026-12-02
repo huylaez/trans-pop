@@ -60,3 +60,26 @@ struct SelectionTargetTests {
         #expect(!SelectionTarget.sameSelection("  ", "  "))
     }
 }
+
+@MainActor
+struct WaitForMatchTests {
+    @Test func returnsAsSoonAsTheSelectionIsBack() async {
+        var calls = 0
+        let mismatch = await SelectionReplacer.waitForMatch(timeout: .milliseconds(500), interval: .milliseconds(5)) {
+            calls += 1
+            return calls < 3 ? "no focused element now" : nil
+        }
+        #expect(mismatch == nil)
+        #expect(calls == 3)
+    }
+
+    @Test func givesUpAfterTheTimeoutWithTheLastMismatch() async {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let mismatch = await SelectionReplacer.waitForMatch(timeout: .milliseconds(50), interval: .milliseconds(5)) {
+            "selected text differs"
+        }
+        #expect(mismatch == "selected text differs")
+        #expect(clock.now - started >= .milliseconds(50))
+    }
+}
