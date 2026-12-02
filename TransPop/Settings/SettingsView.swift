@@ -81,6 +81,7 @@ struct SettingsView: View {
                     Text("Use the other engine when one fails")
                     Text("For example, when Google is rate-limited or you are offline.")
                 }
+                GrammarEngineSettings(settings: settings)
             }
 
             Section("General") {

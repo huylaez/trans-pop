@@ -20,8 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let translator: Translator = GoogleGtxTranslator()
     private let apple = AppleTranslator()
     private lazy var service = TranslationService(google: translator, apple: apple)
-    private lazy var grammarFix = GrammarFixService()
-    private lazy var polish = PolishService()
+    private lazy var grammarFix = GrammarFixService(customRewriter: { [settings] in Self.customRewriter(settings) })
+    private lazy var polish = PolishService(customRewriter: { [settings] in Self.customRewriter(settings) })
+
+    /// The custom LLM when it is the chosen grammar engine (read for every request).
+    private static func customRewriter(_ settings: AppSettings) -> ModelRewriter? {
+        guard settings.rewriteEngine == .customLLM else { return nil }
+        return ModelRewriter(model: ChatCompletionsModel(configuration: settings.customLLM))
+    }
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
     private let areaSelection = RegionSelectionOverlay()
@@ -46,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
         popup.onLeaveLanguageList = { [weak self] in self?.returnToActionMenu() }
         popup.onReplace = { [weak self] text in self?.replaceSelection(with: text) }
+        popup.onOpenSettings = { [weak self] in self?.openSettings() }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -663,8 +670,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trace.discard()
         } catch {
             trace.add("Failed: \(error.localizedDescription)")
-            popup.update(.message(error.localizedDescription))
+            popup.update(Self.isSettingsProblem(error) ? .settingsProblem(error.localizedDescription) : .message(error.localizedDescription))
         }
+    }
+
+    /// A custom LLM settings problem: shown with a link to Settings.
+    private static func isSettingsProblem(_ error: Error) -> Bool {
+        if case .service? = error as? GrammarFixError { return true }
+        if case .service? = error as? PolishError { return true }
+        return false
     }
 
     /// Translates text that is already in the open popup's loading state, and shows the result.

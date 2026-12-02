@@ -17,6 +17,8 @@ enum PopupState: Equatable {
     case actionMenu(ActionMenuModel)
     /// The action menu's "Translate to…" language list.
     case languageList(LanguageChooser)
+    /// A custom LLM settings problem, shown with an "Open Settings" link.
+    case settingsProblem(String)
     case message(String)
     /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
     case accessibilityNeeded
@@ -33,6 +35,7 @@ enum PopupState: Equatable {
         case .result(let translation): translation.text
         case .rewrite(let presentation): presentation.output
         case .actionMenu, .languageList: ""
+        case .settingsProblem(let text): text
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
         case .screenRecordingNeeded:

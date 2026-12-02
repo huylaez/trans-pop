@@ -10,12 +10,16 @@ enum GrammarFixPresentation {
             showsChanges: true,
             canToggleChanges: false,
             noChangesMessage: result.engine == .spellingOnly ? "No spelling mistakes found." : "No mistakes found.",
-            note: result.note.map(note)
+            note: result.note.map { note($0, engine: result.engine) }
         )
     }
 
-    static func note(_ note: GrammarFixResult.Note) -> RewritePresentation.Note {
+    static func note(_ note: GrammarFixResult.Note, engine: GrammarFixResult.Engine = .spellingOnly) -> RewritePresentation.Note {
         switch note {
+        case .customLLMUnreachable:
+            .init(text: engine == .spellingOnly
+                  ? "Your LLM couldn't be reached, so only spelling was checked."
+                  : "Your LLM couldn't be reached, so Apple Intelligence was used.")
         case .modelUnavailable(.appleIntelligenceNotEnabled):
             .init(text: "Only spelling was checked. Turn on Apple Intelligence to fix grammar.", link: .appleIntelligenceSettings)
         case .modelUnavailable(.modelNotReady):

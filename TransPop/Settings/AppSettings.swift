@@ -48,6 +48,30 @@ final class AppSettings {
     /// The global hotkeys (persisted by `ShortcutStore`).
     var shortcuts: [HotKeyAction: Shortcut]
 
+    /// Which model fixes grammar and polishes.
+    var rewriteEngine: RewriteEngineKind {
+        didSet { defaults.set(rewriteEngine.rawValue, forKey: Key.rewriteEngine) }
+    }
+    /// The custom LLM's API URL and model (the key is in the Keychain, see `customLLM`).
+    var customLLMURL: String {
+        didSet { defaults.set(customLLMURL, forKey: Key.customLLMURL) }
+    }
+    var customLLMModel: String {
+        didSet { defaults.set(customLLMModel, forKey: Key.customLLMModel) }
+    }
+    @ObservationIgnored private let keychain: KeychainStore
+
+    /// The custom LLM's settings with its key, read from the Keychain each time.
+    var customLLM: CustomLLMConfiguration {
+        CustomLLMConfiguration(apiURL: customLLMURL, apiKey: keychain.read() ?? "", model: customLLMModel)
+    }
+
+    /// The custom LLM's API key (Keychain).
+    var customLLMKey: String {
+        get { keychain.read() ?? "" }
+        set { keychain.write(newValue) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
@@ -58,10 +82,17 @@ final class AppSettings {
         static let engine = "translation.engine"
         static let dictionaryEngine = "dictionary.engine"
         static let fallback = "translation.fallback"
+        static let rewriteEngine = "grammar.engine"
+        static let customLLMURL = "customLLM.url"
+        static let customLLMModel = "customLLM.model"
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
         self.defaults = defaults
+        self.keychain = keychain
+        rewriteEngine = defaults.string(forKey: Key.rewriteEngine).flatMap(RewriteEngineKind.init(rawValue:)) ?? .appleIntelligence
+        customLLMURL = defaults.string(forKey: Key.customLLMURL) ?? ""
+        customLLMModel = defaults.string(forKey: Key.customLLMModel) ?? ""
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }

@@ -23,6 +23,8 @@ final class PopupController {
     var onChooseLanguage: ((Language) -> Void)?
     /// Called when Esc leaves "Translate to…" (back to the menu).
     var onLeaveLanguageList: (() -> Void)?
+    /// Called by "Open Settings" under a settings problem.
+    var onOpenSettings: (() -> Void)?
     /// Called with the text to put in place of the selection (Replace).
     var onReplace: ((String) -> Void)?
     /// Whether results offer Replace: true for selected text from the action menu or the menu
@@ -189,6 +191,12 @@ final class PopupController {
             return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open \(ScreenRecordingPermission.paneName) settings") { [weak self] in
                 self?.close()
                 ScreenRecordingPermission.openSystemSettings()
+            }
+        }
+        if case .settingsProblem = state {
+            return PopupLink(title: "Open Settings", symbol: "chevron.right", accessibilityLabel: "Open TransPop Settings") { [weak self] in
+                self?.close()
+                self?.onOpenSettings?()
             }
         }
         if state.word != nil {

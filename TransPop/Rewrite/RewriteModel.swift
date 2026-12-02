@@ -15,7 +15,36 @@ nonisolated enum RewriteModelError: Error, Equatable, Sendable {
     /// The model doesn't support the text's language.
     case unsupportedLanguage
     case unavailable(ModelUnavailability)
+    /// A custom LLM's settings are wrong (shown to the user, no fallback, or a wrong key would go
+    /// unnoticed).
+    case serviceRefused(ServiceIssue)
+    /// A custom LLM couldn't be reached for now (offline, timeout, rate limit, server error);
+    /// the feature falls back to Apple Intelligence.
+    case serviceUnreachable(String)
+    /// The answer was cut off at the response limit.
+    case cutOff
     case failed(String)
+}
+
+/// Why a custom LLM service refused a request: a settings problem the user has to fix.
+nonisolated enum ServiceIssue: Equatable, Sendable {
+    case notConfigured
+    case invalidURL(CustomLLMConfiguration.URLProblem)
+    case keyRefused
+    case notFound
+    case badRequest(String)
+    case unreadableAnswer
+
+    var message: String {
+        switch self {
+        case .notConfigured: "Add the custom LLM's API URL and model in Settings."
+        case .invalidURL(let problem): problem.message
+        case .keyRefused: "The API key was refused."
+        case .notFound: "Check the API URL and model."
+        case .badRequest(let detail): detail.isEmpty ? "The server refused the request." : "The server refused the request: \(detail)"
+        case .unreadableAnswer: "The server's answer couldn't be read."
+        }
+    }
 }
 
 /// A language model that answers one tagged request. Apple Intelligence today; a custom LLM
