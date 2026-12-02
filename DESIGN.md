@@ -24,6 +24,9 @@ These triggers feed the same pipeline:
 ⌥D hotkey ──► grab text (AX → menu Copy → ⌘C) ───────────┐
 ⌥⇧D hotkey ─► drag an area → capture → read text (Vision) ─┼──► preprocess ──► translate ──► popup
 Services menu ──► text delivered by macOS (not built) ─────┘
+
+⌥E hotkey ──► grab text ──► action menu ──► translate / Translate to… / Fix grammar / Polish ──► popup (Copy · Replace)
+                                       └──► screen area actions (as ⌥⇧D, then translate or fix grammar)
 ```
 
 Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
@@ -198,9 +201,9 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 The app has three pieces of UI: the **popup**, a small **Settings window**, and the **menu bar menu**. No main window, no onboarding, no history.
 
-Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items).
+Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below.
+**Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below. (Results reached from the ⌥E action menu add a Copy · Replace footer; see "7. Action menu" and "9. Replace".)
 
 | State | Content |
 |---|---|
@@ -377,6 +380,59 @@ For text that can't be selected: images, videos, scanned PDFs, games. Plan and m
   - Known limitation: Vietnamese letters with a horn (ư, ơ) are sometimes misread at normal screen sizes ("lượng" → "lư'ng"). Same with every scale, font size and language setting tried, and with the line-based request; Google usually still translates the sentence correctly.
 - **Second confirmation from macOS** (seen 2026-12-01 on macOS 27): after Screen Recording is granted, the first capture shows a system alert, "“TransPop” is requesting to bypass the system private window picker and directly access your screen and audio" (Allow / Open System Settings). macOS shows it to every app that captures with ScreenCaptureKit without the system window picker. It appeared once; the user chose "Open System Settings" (not Allow), capture kept working, and it hasn't been shown again. macOS 15 was known to show it again periodically, so it may reappear; it doesn't block capturing when Screen Recording is granted. Not avoidable: the system picker (`SCContentSharingPicker`) chooses whole windows or displays, not a dragged area, and the older capture APIs (`CGWindowListCreateImage`, `CGDisplayCreateImage`) are obsolete since macOS 15. TransPop never captures audio.
 - **Permission** (`Capture/ScreenRecordingPermission.swift`): Screen Recording is separate from Accessibility and asked for only on the first ⌥⇧D (`CGRequestScreenCaptureAccess`, system prompt once). Until granted, the popup says "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop." with "Open System Settings ↗": macOS may apply a new grant only after the app restarts.
+
+### 7. Action menu (⌥E)
+
+Every action in one place, at the pointer, run from the keyboard (plan 2, 2026-12-02). ⌥D stays the one-key shortcut for translating; ⌥⇧D stays as it is.
+
+```
+Translate to Vietnamese       D     what ⌥D does, named after "Translate into"
+Translate to…                 L     any language (list with search, recent first)
+Fix grammar                   G
+Polish                        P
+──────────────────────────────
+Translate screen area        ⇧D
+Fix grammar in screen area   ⇧G
+```
+
+- Default ⌥E (fallback ⌃⌥E), chosen for being next to ⌥D. On the US layout ⌥E is the dead key for the acute accent; while TransPop holds it, that dead key doesn't work anywhere (the shortcut can be changed in Settings).
+- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open.
+- **The selection is grabbed before the menu opens**, and the chosen action reuses it. The menu panel takes key focus to receive keys, so it would catch the simulated ⌘C of the last-resort grab, and a key pressed before it opened would land in the user's document. Accessibility answers at once; the copy paths take up to 200 ms (400 ms in Safari).
+- No selection: the selection items are dimmed under "No text selected", and the screen area items work. Without Accessibility the menu opens the same way.
+- Drawn in the popup panel (`ActionMenuModel` + `ActionMenuView`); the panel's `sendEvent` gives key presses to the menu first. The menu turns into the result popup in place.
+- "Translate to…" (`LanguageChooser` + `LanguageListView`): search field focused, ↑ ↓ Return, Esc back to the menu. The last 3 picks come first and the latest is highlighted, so ⌥E L Return repeats it. Translates with `sl = auto`, `tl` = the pick (`TranslationPreferences.into(_:)`).
+- `AppAction` lists every action for both the action menu and the menu bar menu (which has Fix grammar, Polish and Fix grammar in screen area without hotkeys; "Translate to…" is action-menu only).
+- The highlight uses the system accent color, like macOS menus.
+
+### 8. Fix grammar and polish
+
+**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and Fix grammar also on a screen area (the read text is unwrapped as for translation). Limit 5,000 characters.
+
+Code layout: a shared `Rewrite/` layer runs any `RewriteTask` (instructions, task line, pieces, output rules) with any `RewriteModel`; `Grammar/` and `Polish/` hold each feature's task, service, result, errors and presentation. Mechanism shared, policy per feature.
+
+**Engines** (Settings → Engines → Grammar engine):
+1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings", **no fallback**, or a wrong key would go unnoticed. Temporary problems (offline, timeout, 408/429/5xx) fall back to Apple Intelligence with the note "Your LLM couldn't be reached, so Apple Intelligence was used."
+2. **Apple Intelligence** (Foundation Models, the default; on the Mac, nothing sent): one `LanguageModelSession` per request, greedy sampling, guided output, `maximumResponseTokens`. `prewarm()` when the action menu opens.
+3. **Spelling only** (Fix grammar only): `NSSpellChecker`'s confident corrections, when no model can be used, the model doesn't support the language, fails, or its answer is rejected; the popup says why ("Only spelling was checked. Turn on Apple Intelligence to fix grammar." + "Open System Settings ↗", "…still getting ready.", "…this Mac doesn't support Apple Intelligence.", "Couldn't fix the grammar of this text."). Polish has no spelling fallback; it says what is missing ("Polish needs Apple Intelligence. Turn it on, or use a custom LLM.", "Couldn't polish this text.").
+
+Measured (2026-12-02, MacBook M4, macOS 27, Apple Intelligence): 0.4–1.5 s per request after the first (~2 s). `NSSpellChecker`'s grammar checking finds nothing in practice; Writing Tools has no API to start Proofread from code.
+
+**Prompt safety** (`TaggedPrompt`, shared): with the text sent as the bare prompt, the model answered or obeyed it ("what is the capital of france" → "Paris"). The text therefore travels inside a tag whose name is random per request (`<text-7f3a9c>`), so text with its own closing tag can't end the block; look-alike `<text` / `</text` in the input are defused (`‹`) and restored in the answer. The instructions say the tagged text is never a request. The answer is unwrapped (code fence, quotes the input didn't have, echoed tags); a lead-in such as "Here is the corrected text:" is not guessed away. Response length is capped at ~1.5 × the input's estimated tokens.
+
+**Output rules** (`OutputRule`; each task picks its own; on-device, about a millisecond): `SameLanguageRule` (skipped when the input's language isn't clear), `WordsKeptRule` (Fix grammar: ≥ 60 % of the input's words, compared lowercased without diacritics so "toi" → "tôi" counts as kept), `LengthRule` (Fix grammar 0.7–1.3 ×, Polish 0.5–1.5 ×; skipped under 20 characters). A rejected answer counts as a failed model answer. A rule only one feature needs lives in that feature's folder.
+
+**Pieces**: Fix grammar sends sentences grouped up to 1,500 characters; Polish whole paragraphs up to 2,500 (so the model sees the context). A piece too long for the context is split once more.
+
+Known gaps (samples in plans/action-menu.md): Vietnamese typed without diacritics can come back with a wrong guess that passes the rules ("troi mua" → "trời mua" instead of "trời mưa"); Polish sometimes changes small facts ("this day" → "today"). Prompt tuning is open.
+
+**Popup**: Fix grammar shows the changes marked (removed words struck through in a muted red, added words green on a light green background; `TextDiff` over words, CJK per character, neighbouring changes merged) and the change count; Polish shows the clean text with "Show changes". "No mistakes found." / "Nothing to polish." with a check mark. Copy, ⌘C and Replace always use the clean text.
+
+### 9. Replace
+
+Results of selected text reached from the action menu (translate, Translate to…, Fix grammar, Polish) or from the menu bar's grammar items have **Copy · Replace**. ⌥D's popup, the menu bar's Translate selection and screen areas have no Replace (⌥D is for reading).
+
+- The grab records a `SelectionTarget`: the app, its focused element and selected range.
+- Replace closes the popup first (the app gets its keys back), then: nothing is written if focus or the range changed since the grab (copied, "The selection changed, so the text was copied instead."); else an Accessibility write of `kAXSelectedTextAttribute` when it is settable, counted only when the element's value changes (some apps accept the write and ignore it); else the app's own Edit → Paste item (`EditMenuAction.paste`) with the text on the clipboard marked transient and the user's clipboard put back after 300 ms unless something else was written; else the text is copied and the popup says "Couldn't replace the text here. Copied instead."
 
 ## Google `gtx` endpoint (unofficial, tested)
 

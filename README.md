@@ -6,6 +6,8 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them.
+- **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), and the screen area versions. Results can **Replace** the selection.
+- Grammar and polish run on the Mac with Apple Intelligence by default, or with your own LLM service (API URL, key and model).
 - No third-party dependencies: Apple frameworks only.
 
 <table>
@@ -97,18 +99,20 @@ Settings → Permissions shows both, each with a button that opens its pane.
 |---|---|
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
 | Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
+| All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** / **⇧G** for a screen area. Return runs the highlighted item, Esc closes |
+| Put the result in place of the selection | **Replace** under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, launch at login, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, permissions.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, launch at login, permissions">
 </p>
 </details>
 
@@ -124,6 +128,9 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
 3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
+6. **Action menu (⌥E)**: grabs the selection first, then shows the menu in the popup panel; the chosen action reuses that selection.
+7. **Fix grammar and polish**: a shared layer sends the text to the model inside a randomly named tag (so the text can't pose as instructions), cleans up the answer and checks it (same language, enough of your words kept, a sensible length) before showing the changes. Fix grammar falls back to spelling only (`NSSpellChecker`) when no model can be used.
+8. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
 
 The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
@@ -134,6 +141,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
+- **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
 
 ## Project layout
 
