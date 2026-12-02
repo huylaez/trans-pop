@@ -203,15 +203,15 @@ The app has three pieces of UI: the **popup**, a small **Settings window**, and 
 
 Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below. (Results reached from the ⌥E action menu add a Copy · Replace footer; see "7. Action menu" and "9. Replace".)
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy** (copies the translation and closes the popup; ⌘C works too) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.)
 
 | State | Content |
 |---|---|
 | Reading (screen area only) | "Reading text…" in secondary text color |
 | Reading takes long (screen area only) | After 1.5 s still reading: "Reading text…" + "The first time can take up to 30 seconds while macOS prepares text recognition. You can close this; the preparation continues briefly in the background. After that it's quick." Time-based rather than a "first use" flag, so it also covers a recompile after a macOS update or a cleared cache, and never shows on a normal ~100 ms read |
 | Loading | "Translating…" in secondary text color |
-| Result (sentence, paragraph) | The translation, nothing else |
-| Result (one word, dictionary data available) | The translation + a small "Dictionary ⌄" text button under it |
+| Result (sentence, paragraph) | The translation + "Copy" under it |
+| Result (one word, dictionary data available) | The translation + "Copy" and, on the right, "Dictionary ⌄" |
 | Dictionary expanded | See "Dictionary view" below |
 | Error | One short line in secondary text color, e.g. "No text selected." or "No text found in the selected area." |
 | Permission missing | What is needed and why + a link. Accessibility (⌥D): "Grant access ›" asks macOS, which shows its own dialog with "Open System Settings". Screen Recording (⌥⇧D): "Open System Settings ↗" (macOS shows its dialog only the first time) |

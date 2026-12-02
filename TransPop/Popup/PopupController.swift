@@ -146,10 +146,12 @@ final class PopupController {
                 chooser: chooser,
                 onChoose: { [weak self] language in self?.onChooseLanguage?(language) }
             ))
-        } else if replaceEnabled, case .result(let translation) = state {
+        } else if case .result(let translation) = state {
+            let canReplace = replaceEnabled
             size = content.applyTranslation(translation.text, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 TranslationFooterView(
                     width: width,
+                    canReplace: canReplace,
                     hasDictionary: translation.word != nil,
                     onCopy: { self?.copyResult() },
                     onReplace: { self?.onReplace?(translation.text) },
@@ -197,11 +199,6 @@ final class PopupController {
             return PopupLink(title: "Open Settings", symbol: "chevron.right", accessibilityLabel: "Open TransPop Settings") { [weak self] in
                 self?.close()
                 self?.onOpenSettings?()
-            }
-        }
-        if state.word != nil {
-            return PopupLink(title: "Dictionary", symbol: "chevron.down", accessibilityLabel: "Show dictionary") { [weak self] in
-                self?.toggleDictionary()
             }
         }
         return nil

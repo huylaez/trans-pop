@@ -3,7 +3,7 @@
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision.
-- Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
+- Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them.
 - **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), and the screen area versions. Results can **Replace** the selection.
@@ -103,7 +103,7 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Put the result in place of the selection | **Replace** under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
-| Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
+| Copy the translation | **Copy** under it, or ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
