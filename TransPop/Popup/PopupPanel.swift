@@ -7,6 +7,8 @@ final class PopupPanel: NSPanel {
     var onCancel: (() -> Void)?
     /// Called for ⌘C; returns true when handled.
     var onCopy: (() -> Bool)?
+    /// Sees every key press before the views do (the action menu's keys); returns true when handled.
+    var onKeyDown: ((NSEvent) -> Bool)?
 
     init() {
         super.init(
@@ -28,6 +30,13 @@ final class PopupPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, !event.modifierFlags.contains(.command), let onKeyDown, onKeyDown(event) {
+            return
+        }
+        super.sendEvent(event)
+    }
 
     override func cancelOperation(_ sender: Any?) {
         onCancel?()

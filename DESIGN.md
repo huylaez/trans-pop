@@ -282,6 +282,7 @@ Deferred (not v1): more engines (official Cloud API, LLM), history, Services men
 - `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]` so it appears over full-screen apps.
 - Position next to `NSEvent.mouseLocation`, clamped to the `visibleFrame` of the `NSScreen` that contains the mouse (not `NSScreen.main`). Later: anchor to the selection rect via AX `kAXBoundsForRangeParameterizedAttribute`.
 - Override `canBecomeKey = true` so the panel receives `Esc`.
+- The text's scroller stays overlaid (`scrollerStyle = .overlay` after every layout): a legacy scroller (mouse attached, or "Show scroll bars: Always") took its width from the text and clipped the ends of lines in long results.
 - Close on outside click: `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])`.
 - Errors (no selection, no permission, rate limited, network) are shown in the popup, never silently swallowed.
 - Closing the popup for any reason (Esc, a click elsewhere, a hotkey, a link) cancels the task behind it: nothing is sent after the user dismissed it. The one exception is Vision's one-time model preparation (see "6. Translate a screen area"), which finishes on its own, at most 60 s. URLSession requests stop on cancellation. Vision's request throws `requestCancelled` right away (measured 2026-12-01: ~1 ms into a normal read, and 2 s into first-run model preparation, after which the process dropped from ~17 % CPU to 0 %).

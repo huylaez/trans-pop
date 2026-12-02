@@ -35,14 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The app is the test host; don't grab the hotkey or add a menu bar icon during tests.
         guard !isRunningUnitTests else { return }
         let statusMenu = StatusMenuController(
-            onTranslate: { [weak self] in self?.translateSelection(source: "menu") },
-            onTranslateArea: { [weak self] in self?.translateArea(source: "menu") },
+            onAction: { [weak self] action in self?.run(action, source: "menu") },
             onSettings: { [weak self] in self?.openSettings() }
         )
         self.statusMenu = statusMenu
         // Closing the popup, for any reason, stops the work behind it: screen capture, text recognition
         // (Vision stops at once, even while preparing its model) and the translation request.
         popup.onClose = { [weak self] in self?.currentTask?.cancel() }
+        popup.onChooseAction = { [weak self] action in self?.run(action, source: "action menu") }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -161,6 +161,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // `--selftest-popup-grammar <case> --snapshot <png> [--dark]` shows a fixed grammar or polish
+        // popup state (see RewritePopupSamples.names).
+        if let name = Self.argument(after: "--selftest-popup-grammar"), let state = RewritePopupSamples.state(name),
+           let screen = NSScreen.main {
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            if let path = Self.argument(after: "--snapshot") {
+                Task { [popup] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: path))
+                }
+            }
+        }
+        // `--selftest-action-menu [--no-selection] [--dark] --snapshot <png>` shows the action menu.
+        if CommandLine.arguments.contains("--selftest-action-menu"), let screen = NSScreen.main {
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            let model = ActionMenuModel(hasSelection: !CommandLine.arguments.contains("--no-selection"),
+                                        translateTitle: Self.translateTitle(for: settings.preferences))
+            popup.show(.actionMenu(model), anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            if let path = Self.argument(after: "--snapshot") {
+                Task { [popup] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: path))
+                }
+            }
+        }
         // `--selftest-popup <word>` shows the popup for a word in the middle of the main screen,
         // with the dictionary expanded, to check the layout without selecting text.
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup"),
@@ -236,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch action {
             case .translateSelection: self?.translateSelection(source: "hotkey")
             case .translateArea: self?.translateArea(source: "hotkey")
+            case .actionMenu: self?.openActionMenu(source: "hotkey")
             }
         }
         statusMenu?.updateShortcut(shortcut, for: action)
@@ -267,48 +294,143 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Translation
+    // MARK: - Actions
 
-    /// Entry point for ⌥D: grab the selection, show the popup, translate.
-    private func translateSelection(source: String) {
-        log.info("Translate selection triggered from \(source)")
-        // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
-        // means clicking elsewhere, which closes the popup first.
-        if source == "hotkey", popup.canToggleDictionary {
-            popup.toggleDictionary()
+    /// Runs an action chosen in the action menu or the menu bar menu.
+    private func run(_ action: AppAction, source: String) {
+        // From the action menu, the selection was grabbed before the menu opened; grabbing again
+        // would fail, because the menu panel has key focus.
+        let selection = popup.isShowingActionMenu ? menuSelection : nil
+        menuSelection = nil
+        switch action {
+        case .translateSelection:
+            if let selection {
+                runOnGrabbed(selection, source: source) { [weak self] raw, anchor, trace in
+                    await self?.showTranslation(of: raw, anchor: anchor, trace: trace)
+                }
+            } else {
+                translateSelection(source: source)
+            }
+        case .fixGrammar, .polish:
+            let perform: (String, PopupAnchor, RequestTrace) async -> Void = { [weak self] raw, anchor, trace in
+                await self?.rewrite(raw, with: action, anchor: anchor, trace: trace)
+            }
+            if let selection {
+                runOnGrabbed(selection, source: source, perform: perform)
+            } else {
+                runOnSelection(source: source, perform: perform)
+            }
+        case .translateArea:
+            translateArea(source: source)
+        case .fixGrammarArea:
+            readArea(source: source) { [weak self] text, trace in
+                await self?.rewrite(text, with: .fixGrammar, anchor: nil, trace: trace)
+            }
+        }
+    }
+
+    // MARK: - Action menu
+
+    /// The selection grabbed when the action menu opened, used by the action chosen in it.
+    private var menuSelection: GrabbedSelection?
+
+    /// Entry point for ⌥E: grab the selection first (the menu takes key focus, which would catch
+    /// the simulated ⌘C of the last-resort grab), then show the menu next to it.
+    private func openActionMenu(source: String) {
+        log.info("Action menu triggered from \(source)")
+        if popup.isShowingActionMenu {
+            popup.close()
             return
         }
+        areaSelection.cancel()
+        currentTask?.cancel()
+        menuSelection = nil
+        let returningApp = popup.close()
+        let pointer = NSEvent.mouseLocation
+        grammarFix.prewarm()
+
+        let translateTitle = Self.translateTitle(for: settings.preferences)
+        currentTask = Task { [weak self, popup] in
+            let trace = RequestTrace(prefix: "\(source) menu")
+            defer { trace.flush() }
+            do {
+                guard let self else { return }
+                let grabbed = try await self.grabSelection(returningApp: returningApp, pointer: pointer, trace: trace)
+                self.menuSelection = grabbed.text == nil ? nil : grabbed
+                popup.show(.actionMenu(ActionMenuModel(hasSelection: grabbed.text != nil, translateTitle: translateTitle)),
+                           anchor: grabbed.anchor)
+            } catch where error is CancellationError || Task.isCancelled {
+                trace.discard()
+            } catch {
+                trace.add("Failed: \(error.localizedDescription)")
+                // Without Accessibility there is no selection, but screen areas still work.
+                if (error as? TextGrabError) == .accessibilityNotGranted {
+                    popup.show(.actionMenu(ActionMenuModel(hasSelection: false, translateTitle: translateTitle)),
+                               anchor: .pointer(pointer))
+                } else {
+                    popup.show(.message(error.localizedDescription), anchor: .pointer(pointer))
+                }
+            }
+        }
+    }
+
+    /// "Translate to Vietnamese", or "Translate English ⇄ Vietnamese" while Reverse is on.
+    static func translateTitle(for preferences: TranslationPreferences) -> String {
+        if preferences.isReverseActive, let from = preferences.source.language {
+            return "Translate \(from.displayName) ⇄ \(preferences.target.displayName)"
+        }
+        return "Translate to \(preferences.target.displayName)"
+    }
+
+    // MARK: - Selection
+
+    private struct GrabbedSelection {
+        /// The selected text as grabbed (nil when nothing is selected).
+        var text: String?
+        var anchor: PopupAnchor
+    }
+
+    private func grabSelection(returningApp: NSRunningApplication?, pointer: CGPoint, trace: RequestTrace) async throws -> GrabbedSelection {
+        if let returningApp {
+            await FocusHandOff.waitUntilActive(returningApp)
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        let result = try await textGrabber.grab()
+        try Task.checkCancellation()
+        let via = "\(result.appName) · \(result.method.rawValue)"
+        let anchor = result.selectionBounds.map { PopupAnchor.selection($0, pointer: pointer) } ?? .pointer(pointer)
+        guard let text = result.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            trace.add("\(via) · no text selected")
+            return GrabbedSelection(text: nil, anchor: anchor)
+        }
+        trace.add("\(via) · \(text.count) chars: \(text)")
+        trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
+        trace.add("  grab \(Self.ms(clock.now - started))")
+        return GrabbedSelection(text: text, anchor: anchor)
+    }
+
+    /// Grabs the selection (closing any popup first), then runs `perform` with it; shows why when
+    /// there is nothing to work on.
+    private func runOnSelection(source: String,
+                                perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
         areaSelection.cancel()
         currentTask?.cancel()
         // Close first: the popup is a key window, and a synthesized ⌘C must reach the user's app, not the popup.
         // A screen-area popup also gives activation back to that app; wait for it before reading the selection.
         let returningApp = popup.close()
         let pointer = NSEvent.mouseLocation
-
-        let preferences = settings.preferences
-        currentTask = Task { [weak self, textGrabber, popup] in
-            let clock = ContinuousClock()
-            let started = clock.now
+        currentTask = Task { [weak self, popup] in
             let trace = RequestTrace(prefix: source)
             defer { trace.flush() }
             do {
-                if let returningApp {
-                    await FocusHandOff.waitUntilActive(returningApp)
-                }
-                let result = try await textGrabber.grab()
-                try Task.checkCancellation()
-                let via = "\(result.appName) · \(result.method.rawValue)"
-                guard let raw = result.text, let text = TextPreprocessor.prepare(raw) else {
-                    trace.add("\(via) · no text selected")
+                guard let self else { return }
+                let grabbed = try await self.grabSelection(returningApp: returningApp, pointer: pointer, trace: trace)
+                guard let text = grabbed.text else {
                     popup.show(.message("No text selected."), anchor: .pointer(pointer))
                     return
                 }
-                trace.add("\(via) · \(text.count) chars: \(text)")
-                trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
-                trace.add("  grab \(Self.ms(clock.now - started))")
-                let anchor = result.selectionBounds.map { PopupAnchor.selection($0, pointer: pointer) } ?? .pointer(pointer)
-                popup.show(.loading, anchor: anchor)
-                await self?.translate(text, preferences: preferences, trace: trace)
+                await perform(text, grabbed.anchor, trace)
             } catch where error is CancellationError || Task.isCancelled {
                 // A newer request replaced this one.
                 trace.discard()
@@ -322,10 +444,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Runs `perform` on a selection grabbed earlier (when the action menu opened).
+    private func runOnGrabbed(_ selection: GrabbedSelection, source: String,
+                              perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
+        currentTask?.cancel()
+        guard let text = selection.text else { return }
+        currentTask = Task {
+            let trace = RequestTrace(prefix: source)
+            defer { trace.flush() }
+            await perform(text, selection.anchor, trace)
+            if Task.isCancelled { trace.discard() }
+        }
+    }
+
+    // MARK: - Translation
+
+    /// Entry point for ⌥D: grab the selection, show the popup, translate.
+    private func translateSelection(source: String) {
+        log.info("Translate selection triggered from \(source)")
+        // With a word's popup open, the hotkey toggles its dictionary view. Selecting new text
+        // means clicking elsewhere, which closes the popup first.
+        if source == "hotkey", popup.canToggleDictionary {
+            popup.toggleDictionary()
+            return
+        }
+        runOnSelection(source: source) { [weak self] raw, anchor, trace in
+            await self?.showTranslation(of: raw, anchor: anchor, trace: trace)
+        }
+    }
+
+    /// Shows the loading popup at `anchor` and translates the selected text into it.
+    private func showTranslation(of raw: String, anchor: PopupAnchor, trace: RequestTrace) async {
+        guard let text = TextPreprocessor.prepare(raw) else {
+            popup.show(.message("No text selected."), anchor: anchor)
+            return
+        }
+        popup.show(.loading, anchor: anchor)
+        await translate(text, preferences: settings.preferences, trace: trace)
+    }
+
     /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.
     /// Pressing the hotkey again while selecting cancels.
     private func translateArea(source: String) {
         log.info("Translate screen area triggered from \(source)")
+        readArea(source: source) { [weak self] text, trace in
+            guard let self else { return }
+            self.popup.update(.loading)
+            await self.translate(text, preferences: self.settings.preferences, trace: trace)
+        }
+    }
+
+    /// Lets the user drag a box on screen, reads the text in it, and hands the text to `then`
+    /// (with the popup open under the area). Pressing a hotkey again while selecting cancels.
+    private func readArea(source: String, then: @escaping (String, RequestTrace) async -> Void) {
         if areaSelection.isActive {
             areaSelection.cancel()
             return
@@ -340,17 +511,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
             guard let area else { return }
-            self?.translateText(in: area, source: source, focusReturnApp: previousApp)
+            self?.readText(in: area, source: source, focusReturnApp: previousApp, then: then)
+        }
+    }
+
+    /// Translates the text in `area` (used by `--selftest-area`).
+    private func translateText(in area: CGRect, source: String) {
+        readText(in: area, source: source) { [weak self] text, trace in
+            guard let self else { return }
+            self.popup.update(.loading)
+            await self.translate(text, preferences: self.settings.preferences, trace: trace)
         }
     }
 
     /// - Parameter focusReturnApp: TransPop stays active while the popup is open (so Esc and ⌘C reach it);
     ///   this app gets activation back when it closes.
-    private func translateText(in area: CGRect, source: String, focusReturnApp: NSRunningApplication? = nil) {
+    private func readText(in area: CGRect, source: String, focusReturnApp: NSRunningApplication? = nil,
+                          then: @escaping (String, RequestTrace) async -> Void) {
         let preferences = settings.preferences
         let anchor = PopupAnchor.selection(area, pointer: NSEvent.mouseLocation)
         popup.show(.reading, anchor: anchor, focusReturnApp: focusReturnApp)
-        currentTask = Task { [weak self, popup] in
+        currentTask = Task { [popup] in
             let clock = ContinuousClock()
             let started = clock.now
             let trace = RequestTrace(prefix: "\(source) area")
@@ -377,14 +558,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     popup.update(.message("No text found in the selected area."))
                     return
                 }
-                popup.update(.loading)
-                await self?.translate(text, preferences: preferences, trace: trace)
+                await then(text, trace)
             } catch where error is CancellationError || Task.isCancelled {
                 trace.discard()
             } catch {
                 trace.add("Failed: \(error.localizedDescription)")
                 popup.update((error as? ScreenCaptureError) == .permissionDenied ? .screenRecordingNeeded : .message(error.localizedDescription))
             }
+        }
+    }
+
+    // MARK: - Fix grammar and polish
+
+    /// Shows the working state (at `anchor`, or in the open popup when nil), runs the feature and
+    /// shows its result.
+    private func rewrite(_ text: String, with action: AppAction, anchor: PopupAnchor?, trace: RequestTrace) async {
+        let working: PopupState = .working(action == .polish ? "Polishing…" : "Checking grammar…")
+        if let anchor { popup.show(working, anchor: anchor) } else { popup.update(working) }
+        let clock = ContinuousClock()
+        let started = clock.now
+        do {
+            let presentation: RewritePresentation
+            switch action {
+            case .polish:
+                presentation = PolishPresentation.make(try await polish.polish(text))
+            default:
+                presentation = GrammarFixPresentation.make(try await grammarFix.fix(text))
+            }
+            try Task.checkCancellation()
+            popup.update(.rewrite(presentation))
+            trace.add("→ \(action.title): \(presentation.changeCountLabel) in \(Self.ms(clock.now - started))")
+        } catch where error is CancellationError || Task.isCancelled {
+            trace.discard()
+        } catch {
+            trace.add("Failed: \(error.localizedDescription)")
+            popup.update(.message(error.localizedDescription))
         }
     }
 

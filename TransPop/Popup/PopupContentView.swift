@@ -8,7 +8,13 @@ enum PopupState: Equatable {
     /// Reading is taking long, which happens when macOS prepares text recognition (the first time).
     case readingSlowly
     case loading
+    /// Waiting for a feature other than translation, e.g. "Checking grammar…".
+    case working(String)
     case result(Translation)
+    /// A rewrite result (fix grammar, polish): marked or clean text with its footer.
+    case rewrite(RewritePresentation)
+    /// The action menu (⌥E).
+    case actionMenu(ActionMenuModel)
     case message(String)
     /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
     case accessibilityNeeded
@@ -21,7 +27,10 @@ enum PopupState: Equatable {
         case .readingSlowly:
             "Reading text…\nThe first time can take up to 30 seconds while macOS prepares text recognition. You can close this; the preparation continues briefly in the background. After that it's quick."
         case .loading: "Translating…"
+        case .working(let text): text
         case .result(let translation): translation.text
+        case .rewrite(let presentation): presentation.output
+        case .actionMenu: ""
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
         case .screenRecordingNeeded:
@@ -37,8 +46,10 @@ enum PopupState: Equatable {
 
     /// Loading and messages use the secondary text color; results use the primary one.
     var isSecondary: Bool {
-        if case .result = self { return false }
-        return true
+        switch self {
+        case .result, .rewrite, .actionMenu: false
+        default: true
+        }
     }
 }
 
@@ -69,6 +80,10 @@ final class PopupContentView: NSView {
     private let dictionaryHost = NSHostingView(rootView: AnyView(EmptyView()))
     /// AppKit scroll view around the dictionary: a SwiftUI ScrollView shifted and clipped the content.
     private let dictionaryScroll = NSScrollView()
+    /// Footer of a rewrite result (Copy, change count or "Show changes", note).
+    private let rewriteFooter = NSHostingView(rootView: AnyView(EmptyView()))
+    /// Gap between a rewrite result's text and its footer.
+    static let footerGap: CGFloat = 6
     private var linkAction: (() -> Void)?
 
     override init(frame frameRect: NSRect) {
@@ -85,6 +100,8 @@ final class PopupContentView: NSView {
         dictionaryScroll.scrollerStyle = .overlay
         dictionaryScroll.isHidden = true
         background.addSubview(dictionaryScroll)
+        rewriteFooter.isHidden = true
+        background.addSubview(rewriteFooter)
     }
 
     @available(*, unavailable)
@@ -95,6 +112,7 @@ final class PopupContentView: NSView {
     func apply(_ state: PopupState, maxHeight: CGFloat, link: PopupLink? = nil) -> CGSize {
         linkAction = link?.action
         if let link { configureLink(link) }
+        rewriteFooter.isHidden = true
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
@@ -121,19 +139,81 @@ final class PopupContentView: NSView {
             dictionaryButton.frame = NSRect(x: padding.left, y: padding.bottom, width: ceil(buttonSize.width), height: ceil(buttonSize.height))
         }
         scrollView.hasVerticalScroller = textSize.height > contentHeight
+        // A legacy scroller (mouse attached, or "Show scroll bars: Always") would take its width from the
+        // text and clip the end of lines; keep it overlaid on the text.
+        scrollView.scrollerStyle = .overlay
         scrollView.frame = NSRect(x: padding.left, y: padding.bottom + buttonBlock, width: ceil(textSize.width), height: ceil(contentHeight))
         textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
         textView.scroll(.zero)
         return size
     }
 
+    /// Shows a rewrite result (marked or clean text, then the footer) and returns the size the popup
+    /// needs, capped at `maxHeight` (the text scrolls beyond that; the footer stays visible).
+    func applyRewrite(_ presentation: RewritePresentation, maxHeight: CGFloat,
+                      footer: (CGFloat?) -> RewriteFooterView) -> CGSize {
+        linkAction = nil
+        dictionaryButton.isHidden = true
+        dictionaryScroll.isHidden = true
+        dictionaryHost.rootView = AnyView(EmptyView())
+        scrollView.isHidden = false
+
+        let base = Self.attributes(color: .labelColor)
+        textView.textStorage?.setAttributedString(MarkedText.attributed(presentation, base: base))
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let textSize = measuredTextSize()
+
+        let maxTextWidth = Self.maxWidth - Self.padding.left - Self.padding.right
+        let showsFooter = !RewriteFooterView.isEmpty(for: presentation)
+        var contentWidth = ceil(textSize.width)
+        var footerHeight: CGFloat = 0
+        if showsFooter {
+            rewriteFooter.rootView = AnyView(footer(nil))
+            contentWidth = min(maxTextWidth, max(contentWidth, ceil(rewriteFooter.fittingSize.width)))
+            rewriteFooter.rootView = AnyView(footer(contentWidth))
+            footerHeight = ceil(rewriteFooter.fittingSize.height)
+        }
+        rewriteFooter.isHidden = !showsFooter
+        let footerBlock = showsFooter ? footerHeight + Self.footerGap : 0
+
+        let padding = Self.padding
+        let contentHeight = min(textSize.height, maxHeight - padding.top - padding.bottom - footerBlock)
+        let size = CGSize(
+            width: contentWidth + padding.left + padding.right,
+            height: ceil(contentHeight) + footerBlock + padding.top + padding.bottom
+        )
+        if showsFooter {
+            rewriteFooter.frame = NSRect(x: padding.left, y: padding.bottom, width: contentWidth, height: footerHeight)
+        }
+        scrollView.hasVerticalScroller = textSize.height > contentHeight
+        // A legacy scroller (mouse attached, or "Show scroll bars: Always") would take its width from the
+        // text and clip the end of lines; keep it overlaid on the text.
+        scrollView.scrollerStyle = .overlay
+        scrollView.frame = NSRect(x: padding.left, y: padding.bottom + footerBlock, width: ceil(textSize.width), height: ceil(contentHeight))
+        textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
+        textView.scroll(.zero)
+        return size
+    }
+
+    /// Shows the action menu and returns its size.
+    func applyMenu(_ view: ActionMenuView) -> CGSize {
+        applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
+    }
+
     /// Shows the expanded dictionary layout and returns its size, capped at `maxHeight` (then it scrolls).
     func applyDictionary(_ view: DictionaryView, maxHeight: CGFloat) -> CGSize {
+        applyHosted(AnyView(view), maxHeight: maxHeight)
+    }
+
+    /// A SwiftUI view filling the popup, scrolling beyond `maxHeight`.
+    private func applyHosted(_ view: AnyView, maxHeight: CGFloat) -> CGSize {
+        linkAction = nil
+        rewriteFooter.isHidden = true
         scrollView.isHidden = true
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = false
 
-        dictionaryHost.rootView = AnyView(view)
+        dictionaryHost.rootView = view
         let content = dictionaryHost.fittingSize
         let contentSize = CGSize(width: ceil(content.width), height: ceil(content.height))
         let visibleHeight = min(contentSize.height, floor(maxHeight))
@@ -149,11 +229,12 @@ final class PopupContentView: NSView {
     }
 
     #if DEBUG
-    /// Snapshots can't capture the blurred material; draw a solid light fill instead while one is taken.
+    /// Snapshots can't capture the blurred material; draw a solid fill (light or dark) instead while one is taken.
     func useSolidBackgroundForSnapshot(_ solid: Bool) {
         background.state = solid ? .inactive : .active
         background.material = solid ? .windowBackground : .popover
-        background.layer?.backgroundColor = solid ? NSColor(calibratedWhite: 0.975, alpha: 1).cgColor : nil
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        background.layer?.backgroundColor = solid ? NSColor(calibratedWhite: isDark ? 0.18 : 0.975, alpha: 1).cgColor : nil
         background.display()
     }
     #endif
@@ -263,5 +344,12 @@ final class PopupContentView: NSView {
         image.capInsets = NSEdgeInsets(top: cornerRadius, left: cornerRadius, bottom: cornerRadius, right: cornerRadius)
         image.resizingMode = .stretch
         return image
+    }
+}
+
+extension PopupState {
+    var menuModel: ActionMenuModel? {
+        if case .actionMenu(let model) = self { return model }
+        return nil
     }
 }

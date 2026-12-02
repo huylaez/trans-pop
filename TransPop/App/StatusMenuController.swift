@@ -7,24 +7,28 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantAccessibilityItem = NSMenuItem()
     private let grantScreenRecordingItem = NSMenuItem()
     private let grantSeparator = NSMenuItem.separator()
-    private let translateItem = NSMenuItem()
-    private let translateAreaItem = NSMenuItem()
-    private let onTranslate: () -> Void
-    private let onTranslateArea: () -> Void
+    /// One item per action, in `AppAction` order.
+    private var actionItems: [AppAction: NSMenuItem] = [:]
+    private let onAction: (AppAction) -> Void
     private let onSettings: () -> Void
 
-    init(onTranslate: @escaping () -> Void, onTranslateArea: @escaping () -> Void, onSettings: @escaping () -> Void) {
-        self.onTranslate = onTranslate
-        self.onTranslateArea = onTranslateArea
+    init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void) {
+        self.onAction = onAction
         self.onSettings = onSettings
         super.init()
         configureButton()
         buildMenu()
     }
 
-    /// Shows the action's current hotkey next to its menu item.
-    func updateShortcut(_ shortcut: Shortcut, for action: HotKeyAction) {
-        let item = action == .translateSelection ? translateItem : translateAreaItem
+    /// Shows the hotkey's current shortcut next to its menu item (the action menu has none).
+    func updateShortcut(_ shortcut: Shortcut, for hotKey: HotKeyAction) {
+        let action: AppAction
+        switch hotKey {
+        case .translateSelection: action = .translateSelection
+        case .translateArea: action = .translateArea
+        case .actionMenu: return
+        }
+        guard let item = actionItems[action] else { return }
         if let equivalent = shortcut.menuKeyEquivalent {
             item.keyEquivalent = equivalent
             item.keyEquivalentModifierMask = shortcut.modifiers
@@ -68,15 +72,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(grantScreenRecordingItem)
         menu.addItem(grantSeparator)
 
-        translateItem.title = HotKeyAction.translateSelection.title
-        translateItem.target = self
-        translateItem.action = #selector(translate)
-        menu.addItem(translateItem)
-
-        translateAreaItem.title = HotKeyAction.translateArea.title
-        translateAreaItem.target = self
-        translateAreaItem.action = #selector(translateArea)
-        menu.addItem(translateAreaItem)
+        // Translate selection, Translate screen area (as before), then the grammar items.
+        let order: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .fixGrammarArea]
+        for action in order {
+            let item = NSMenuItem(title: action.title, action: #selector(runAction(_:)), keyEquivalent: "")
+            item.target = self
+            actionItems[action] = item
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
 
@@ -99,12 +102,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         ScreenRecordingPermission.requestAndOpenSystemSettings()
     }
 
-    @objc private func translate() {
-        onTranslate()
-    }
-
-    @objc private func translateArea() {
-        onTranslateArea()
+    @objc private func runAction(_ sender: NSMenuItem) {
+        guard let action = actionItems.first(where: { $0.value === sender })?.key else { return }
+        onAction(action)
     }
 
     @objc private func openSettings() {

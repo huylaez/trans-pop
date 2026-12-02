@@ -17,10 +17,14 @@ final class PopupController {
     /// Called whenever the popup closes, for any reason (Esc, a click elsewhere, a hotkey, a link),
     /// so the work behind it (capture, text recognition, translation request) can be cancelled.
     var onClose: (() -> Void)?
+    /// Called when an action is chosen in the action menu (by key or click).
+    var onChooseAction: ((AppAction) -> Void)?
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
     private var focusReturnApp: NSRunningApplication?
 
     var isVisible: Bool { panel.isVisible }
+
+    var isShowingActionMenu: Bool { panel.isVisible && state.menuModel != nil }
 
     /// True when the popup shows a single-word result that has dictionary data.
     var canToggleDictionary: Bool { panel.isVisible && state.word != nil }
@@ -29,6 +33,7 @@ final class PopupController {
         panel.contentView = content
         panel.onCancel = { [weak self] in self?.close() }
         panel.onCopy = { [weak self] in self?.copyText() ?? false }
+        panel.onKeyDown = { [weak self] event in self?.handleMenuKey(event) ?? false }
     }
 
     /// Opens the popup next to `anchor` (or moves it there if it is already open).
@@ -118,6 +123,22 @@ final class PopupController {
                 onSpeak: { [weak self] in self?.speech.toggle(word.source, language: translation.detectedSource) }
             )
             size = content.applyDictionary(view, maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction)
+        } else if case .actionMenu(let model) = state {
+            size = content.applyMenu(ActionMenuView(
+                model: model,
+                onHover: { [weak self] index in self?.updateMenu { $0.highlight(index) } },
+                onChoose: { [weak self] action in self?.onChooseAction?(action) }
+            ))
+        } else if case .rewrite(let presentation) = state {
+            size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
+                RewriteFooterView(
+                    presentation: presentation,
+                    width: width,
+                    onCopy: { self?.copyRewrite() },
+                    onToggleChanges: { self?.toggleChanges() },
+                    onNoteLink: { self?.open($0) }
+                )
+            }
         } else {
             size = content.apply(state, maxHeight: visibleFrame.height * Self.maxHeightFraction, link: link(for: state))
         }
@@ -150,10 +171,74 @@ final class PopupController {
         return nil
     }
 
+    // MARK: - Action menu
+
+    /// The action menu's keys: a letter runs its item, ↑ ↓ move, Return runs the highlighted one.
+    private func handleMenuKey(_ event: NSEvent) -> Bool {
+        guard case .actionMenu(let model) = state else { return false }
+        let command = model.command(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
+                                    shift: event.modifierFlags.contains(.shift))
+        switch command {
+        case .run(let action):
+            onChooseAction?(action)
+        case .runHighlighted:
+            if let action = model.highlightedAction { onChooseAction?(action) }
+        case .moveUp:
+            updateMenu { $0.moveHighlight(by: -1) }
+        case .moveDown:
+            updateMenu { $0.moveHighlight(by: 1) }
+        case .ignore:
+            // Esc still closes; anything else is swallowed so it never reaches another view.
+            return Int(event.keyCode) != 53
+        }
+        return true
+    }
+
+    private func updateMenu(_ change: (inout ActionMenuModel) -> Void) {
+        guard case .actionMenu(var model) = state else { return }
+        change(&model)
+        guard model != (state.menuModel) else { return }
+        state = .actionMenu(model)
+        layout()
+    }
+
+    /// Switches a rewrite result between the marked and the clean text.
+    func toggleChanges() {
+        guard panel.isVisible, case .rewrite(var presentation) = state, presentation.canToggleChanges else { return }
+        presentation.showsChanges.toggle()
+        state = .rewrite(presentation)
+        layout()
+    }
+
+    /// The Copy button: copies the clean rewritten text and closes the popup.
+    private func copyRewrite() {
+        guard case .rewrite(let presentation) = state else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(presentation.output, forType: .string)
+        close()
+    }
+
+    private func open(_ link: RewritePresentation.NoteLink) {
+        close()
+        switch link {
+        case .appleIntelligenceSettings:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
     /// Copies the selection inside the popup, or the whole translation when nothing is selected.
+    /// For a rewrite result, the clean text is copied, never the marks: a selection only counts
+    /// while the clean text is shown.
     private func copyText() -> Bool {
         let text: String
-        if isDictionaryExpanded {
+        if case .rewrite(let presentation) = state {
+            let selection = content.textView.selectedRange()
+            text = !presentation.showsChanges && presentation.hasChanges && selection.length > 0
+                ? (content.textView.string as NSString).substring(with: selection)
+                : presentation.output
+        } else if isDictionaryExpanded {
             text = state.text
         } else {
             let textView = content.textView
