@@ -28,17 +28,16 @@ final class SelectionReplacer {
     /// AppKit apps report it at once.
     static let focusReturnTimeout: Duration = .milliseconds(500)
 
-    /// Runs `check` until it returns nil (match) or `timeout` passes; returns the last mismatch.
-    static func waitForMatch(timeout: Duration, interval: Duration = .milliseconds(20),
-                             check: () -> String?) async -> String? {
+    /// Runs `condition` until it holds or `timeout` passes; returns whether it held.
+    static func waitUntil(timeout: Duration, interval: Duration = .milliseconds(20),
+                          _ condition: () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout
-        var mismatch = check()
-        while mismatch != nil, clock.now < deadline {
+        while !condition() {
+            guard clock.now < deadline else { return false }
             try? await Task.sleep(for: interval)
-            mismatch = check()
         }
-        return mismatch
+        return true
     }
 
     private let pasteboardGuard = PasteboardGuard()
@@ -47,14 +46,10 @@ final class SelectionReplacer {
 
     func replace(_ target: SelectionTarget, with text: String) async -> Outcome {
         target.appElement.setMessagingTimeout(0.5)
-        let clock = ContinuousClock()
-        let started = clock.now
-        if let mismatch = await Self.waitForMatch(timeout: Self.focusReturnTimeout, check: { target.mismatch() }) {
-            log.info("Selection changed since the grab: \(mismatch)")
+        guard await Self.waitUntil(timeout: Self.focusReturnTimeout, { target.isUnchanged() }) else {
             copy(text)
             return .selectionChanged
         }
-        log.info("Selection unchanged since the grab (checked after \((clock.now - started).formatted(.units(allowed: [.milliseconds]))))")
         if let focused = target.focused, writeThroughAccessibility(text, into: focused) {
             return .replaced(.accessibility)
         }

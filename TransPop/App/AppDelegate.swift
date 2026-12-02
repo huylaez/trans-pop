@@ -516,11 +516,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return (target, selection.anchor)
         }
         popup.replaceEnabled = replaceTarget != nil
-        if let selection, let text = selection.text {
-            let element = selection.target?.focused.map(SelectionTarget.describe) ?? "none"
-            let range = selection.target?.range.map { "\($0.location)+\($0.length)" } ?? "unknown"
-            log.info("Replace \(replaceTarget == nil ? "not offered" : "offered"): \(selection.target?.replaceDiagnosis(text) ?? "no target") · focused \(element), range \(range)")
-        }
     }
 
     /// The popup's Replace: closes the popup (so the app gets its keys back), then writes the text

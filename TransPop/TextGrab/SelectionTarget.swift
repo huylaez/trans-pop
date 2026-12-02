@@ -31,47 +31,18 @@ struct SelectionTarget {
         isEditable && Self.sameSelection(selectedText, grabbedText)
     }
 
-    /// Why Replace is or isn't offered, for the log.
-    func replaceDiagnosis(_ grabbedText: String) -> String {
-        if focused == nil { return "no focused element" }
-        if selectedText == nil { return "the focused element doesn't report a selection (read by copying)" }
-        if !Self.sameSelection(selectedText, grabbedText) { return "the selection isn't in the focused element" }
-        if !isEditable { return "the focused element isn't editable" }
-        return "selection in an editable element"
-    }
-
     /// False when the app now has another element focused, another range selected, or another
     /// text selected in that element.
     func isUnchanged(reader: AXSelectionReader = AXSelectionReader()) -> Bool {
-        mismatch(reader: reader) == nil
-    }
-
-    /// What differs from the grab (for the log), or nil when the selection is still the same.
-    func mismatch(reader: AXSelectionReader = AXSelectionReader()) -> String? {
-        guard let focused, let selectedText else { return "no selection was recorded at the grab" }
-        guard let current = try? appElement.element(kAXFocusedUIElementAttribute) else {
-            return "no focused element now"
-        }
-        guard CFEqual(current, focused) else {
-            return "focused element differs (now \(Self.describe(current)), was \(Self.describe(focused)))"
+        guard let focused, let selectedText,
+              let current = try? appElement.element(kAXFocusedUIElementAttribute), CFEqual(current, focused) else {
+            return false
         }
         if let range, let currentRange = Self.selectedRange(of: current),
            range.location != currentRange.location || range.length != currentRange.length {
-            return "range differs (now \(currentRange.location)+\(currentRange.length), was \(range.location)+\(range.length))"
+            return false
         }
-        let now = reader.selectedText(of: current)
-        guard Self.sameSelection(now, selectedText) else {
-            let nowText = now.map { "\"\($0.prefix(40))\" (\($0.count) chars)" } ?? "nothing"
-            return "selected text differs (now \(nowText), was \"\(selectedText.prefix(40))\" (\(selectedText.count) chars))"
-        }
-        return nil
-    }
-
-    /// Role, subrole and the start of the value, for the log.
-    static func describe(_ element: AXUIElement) -> String {
-        let role = (try? element.string(kAXRoleAttribute)) ?? "?"
-        let subrole = (try? element.string(kAXSubroleAttribute)).map { "/\($0)" } ?? ""
-        return role + subrole
+        return Self.sameSelection(reader.selectedText(of: current), selectedText)
     }
 
     /// Equal apart from surrounding whitespace (apps differ in whether a trailing newline is part

@@ -62,24 +62,22 @@ struct SelectionTargetTests {
 }
 
 @MainActor
-struct WaitForMatchTests {
+struct WaitUntilTests {
     @Test func returnsAsSoonAsTheSelectionIsBack() async {
         var calls = 0
-        let mismatch = await SelectionReplacer.waitForMatch(timeout: .milliseconds(500), interval: .milliseconds(5)) {
+        let matched = await SelectionReplacer.waitUntil(timeout: .milliseconds(500), interval: .milliseconds(5)) {
             calls += 1
-            return calls < 3 ? "no focused element now" : nil
+            return calls >= 3
         }
-        #expect(mismatch == nil)
+        #expect(matched)
         #expect(calls == 3)
     }
 
-    @Test func givesUpAfterTheTimeoutWithTheLastMismatch() async {
+    @Test func givesUpAfterTheTimeout() async {
         let clock = ContinuousClock()
         let started = clock.now
-        let mismatch = await SelectionReplacer.waitForMatch(timeout: .milliseconds(50), interval: .milliseconds(5)) {
-            "selected text differs"
-        }
-        #expect(mismatch == "selected text differs")
+        let matched = await SelectionReplacer.waitUntil(timeout: .milliseconds(50), interval: .milliseconds(5)) { false }
+        #expect(!matched)
         #expect(clock.now - started >= .milliseconds(50))
     }
 }
