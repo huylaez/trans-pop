@@ -1,11 +1,13 @@
 import AppKit
 
-/// Puts a result back in place of the selection it came from (the popup's Replace):
+/// Puts a result back in place of the selection it came from (the popup's Replace). Only offered
+/// when the selection was inside the focused, editable element (`SelectionTarget.canReplace`), and
+/// checked again here: the same element must still be focused with the same text selected, so the
+/// write (or the paste) goes over that selection and nowhere else.
 /// 1. Accessibility: set the focused element's selected text, when it can be set and the change
 ///    shows up in its value;
 /// 2. the app's own Edit → Paste menu item, with the user's clipboard put back afterwards;
 /// 3. otherwise the result is copied, and the caller says so.
-/// Nothing is written when the selection changed since it was grabbed.
 final class SelectionReplacer {
     enum Outcome: Equatable {
         case replaced(Method)

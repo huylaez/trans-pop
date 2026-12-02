@@ -49,3 +49,14 @@ struct EditMenuActionTests {
         #expect(EditMenuAction.paste.selector == "paste:" && EditMenuAction.paste.key == "V")
     }
 }
+
+struct SelectionTargetTests {
+    @Test func sameSelectionIgnoresSurroundingWhitespaceOnly() {
+        #expect(SelectionTarget.sameSelection("She go home.\n", "She go home."))
+        #expect(!SelectionTarget.sameSelection("She go home.", "She goes home."))
+        #expect(!SelectionTarget.sameSelection(nil, "She go home."))
+        // An input box with nothing selected doesn't match text selected elsewhere.
+        #expect(!SelectionTarget.sameSelection("", "text selected in a message"))
+        #expect(!SelectionTarget.sameSelection("  ", "  "))
+    }
+}

@@ -508,9 +508,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var replaceTarget: (target: SelectionTarget, anchor: PopupAnchor)?
     private let replacer = SelectionReplacer()
 
+    /// Replace is offered only when the selection is inside the focused element and that element
+    /// is editable (`SelectionTarget.canReplace`); otherwise the result has Copy only.
     private func prepareReplace(for selection: GrabbedSelection?) {
-        replaceTarget = selection.flatMap { selection in selection.target.map { ($0, selection.anchor) } }
+        replaceTarget = selection.flatMap { selection in
+            guard let text = selection.text, let target = selection.target, target.canReplace(text) else { return nil }
+            return (target, selection.anchor)
+        }
         popup.replaceEnabled = replaceTarget != nil
+        if let selection, let text = selection.text {
+            log.info("Replace \(replaceTarget == nil ? "not offered" : "offered"): \(selection.target?.replaceDiagnosis(text) ?? "no target")")
+        }
     }
 
     /// The popup's Replace: closes the popup (so the app gets its keys back), then writes the text
