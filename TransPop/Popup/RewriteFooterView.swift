@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// The row under a rewrite result: Copy (and Replace, later) on the left; the change count or
+/// The row under a rewrite result: Copy and Replace on the left; the change count or
 /// "Show changes" on the right; then the note, if any, with its link.
 struct RewriteFooterView: View {
     var presentation: RewritePresentation
     /// Fixed width; nil to measure the ideal width.
     var width: CGFloat?
+    /// Replace is offered for selected text only (not for screen areas, not for ⌥D).
+    var canReplace: Bool
     var onCopy: () -> Void
+    var onReplace: () -> Void
     var onToggleChanges: () -> Void
     var onNoteLink: (RewritePresentation.NoteLink) -> Void
 
@@ -17,6 +20,11 @@ struct RewriteFooterView: View {
                     Button("Copy", action: onCopy)
                         .buttonStyle(.link)
                         .accessibilityLabel("Copy the corrected text")
+                    if canReplace {
+                        Button("Replace", action: onReplace)
+                            .buttonStyle(.link)
+                            .accessibilityLabel("Replace the selection with the corrected text")
+                    }
                     Spacer(minLength: 16)
                     if presentation.canToggleChanges {
                         Button(presentation.toggleTitle, action: onToggleChanges)

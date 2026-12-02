@@ -1,23 +1,31 @@
 import ApplicationServices
 
-/// Finds and presses the frontmost app's own "Copy" menu item through Accessibility.
+/// Finds and presses one of the frontmost app's own Edit menu items (Copy, Paste) through
+/// Accessibility.
 ///
-/// Pressing the menu item avoids the held-modifier problem of a synthesized ⌘C:
+/// Pressing the menu item avoids the held-modifier problem of a synthesized ⌘C or ⌘V:
 /// while the user still holds the hotkey's modifiers, a fake ⌘C can arrive as ⌥⌘C,
 /// which some apps bind to other commands.
-struct MenuCopyAction {
+struct EditMenuAction {
     enum Lookup {
-        /// An enabled Copy item.
+        /// An enabled item.
         case found(AXUIElement)
-        /// The item exists but is disabled: nothing is selected.
+        /// The item exists but is disabled (Copy: nothing is selected).
         case disabled
-        /// The app has no recognizable Copy item.
+        /// The app has no recognizable item.
         case notFound
     }
 
+    static let copy = EditMenuAction(selector: "copy:", key: "C")
+    static let paste = EditMenuAction(selector: "paste:", key: "V")
+
     /// Edit is usually the 4th menu bar item (Apple, App, File, Edit).
     private static let preferredMenuIndex = 3
-    private static let copySelector = "copy:"
+
+    /// The item's action selector (locale-independent), e.g. "copy:".
+    let selector: String
+    /// Its plain ⌘ shortcut, used when the selector isn't exposed.
+    let key: String
 
     private let log = AppLog(category: "textgrab")
 
@@ -29,9 +37,9 @@ struct MenuCopyAction {
         guard !topItems.isEmpty else { return .notFound }
 
         for index in Self.searchOrder(count: topItems.count) {
-            if let item = copyItem(under: topItems[index]) {
+            if let item = menuItem(under: topItems[index]) {
                 let enabled = (try? item.bool(kAXEnabledAttribute)) ?? true
-                log.info("Copy item found in menu \(index), enabled: \(enabled)")
+                log.info("\(selector) item found in menu \(index), enabled: \(enabled)")
                 return enabled ? .found(item) : .disabled
             }
         }
@@ -57,17 +65,17 @@ struct MenuCopyAction {
     }
 
     /// Looks only at the direct items of a top-level menu, not at nested submenus.
-    private func copyItem(under menuBarItem: AXUIElement) -> AXUIElement? {
+    private func menuItem(under menuBarItem: AXUIElement) -> AXUIElement? {
         let menus = (try? menuBarItem.elements(kAXChildrenAttribute)) ?? []
         var shortcutMatch: AXUIElement?
         for menu in menus {
             let items = (try? menu.elements(kAXChildrenAttribute)) ?? []
             for item in items {
                 // The action selector is locale-independent and the most reliable signal.
-                if (try? item.string("AXIdentifier")) == Self.copySelector {
+                if (try? item.string("AXIdentifier")) == selector {
                     return item
                 }
-                if shortcutMatch == nil, isPlainCommandC(item) {
+                if shortcutMatch == nil, hasPlainShortcut(item) {
                     shortcutMatch = item
                 }
             }
@@ -75,10 +83,10 @@ struct MenuCopyAction {
         return shortcutMatch
     }
 
-    /// True when the item's shortcut is exactly ⌘C.
-    private func isPlainCommandC(_ item: AXUIElement) -> Bool {
+    /// True when the item's shortcut is exactly ⌘ plus `key`.
+    private func hasPlainShortcut(_ item: AXUIElement) -> Bool {
         guard let character = try? item.string(kAXMenuItemCmdCharAttribute),
-              character.uppercased() == "C" else { return false }
+              character.uppercased() == key else { return false }
         // kAXMenuItemModifierNone (0) means ⌘ alone.
         let modifiers = (try? item.int(kAXMenuItemCmdModifiersAttribute)) ?? 0
         return modifiers == 0

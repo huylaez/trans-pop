@@ -23,6 +23,11 @@ final class PopupController {
     var onChooseLanguage: ((Language) -> Void)?
     /// Called when Esc leaves "Translate to…" (back to the menu).
     var onLeaveLanguageList: (() -> Void)?
+    /// Called with the text to put in place of the selection (Replace).
+    var onReplace: ((String) -> Void)?
+    /// Whether results offer Replace: true for selected text from the action menu or the menu
+    /// bar's grammar items; false for ⌥D and screen areas. Reset when the popup closes.
+    var replaceEnabled = false
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
     private var focusReturnApp: NSRunningApplication?
 
@@ -86,6 +91,7 @@ final class PopupController {
 
     private func hide() {
         focusReturnApp = nil
+        replaceEnabled = false
         speech.stop()
         panel.orderOut(nil)
         removeOutsideClickMonitor()
@@ -138,12 +144,25 @@ final class PopupController {
                 chooser: chooser,
                 onChoose: { [weak self] language in self?.onChooseLanguage?(language) }
             ))
+        } else if replaceEnabled, case .result(let translation) = state {
+            size = content.applyTranslation(translation.text, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
+                TranslationFooterView(
+                    width: width,
+                    hasDictionary: translation.word != nil,
+                    onCopy: { self?.copyResult() },
+                    onReplace: { self?.onReplace?(translation.text) },
+                    onDictionary: { self?.toggleDictionary() }
+                )
+            }
         } else if case .rewrite(let presentation) = state {
+            let canReplace = replaceEnabled
             size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 RewriteFooterView(
                     presentation: presentation,
                     width: width,
-                    onCopy: { self?.copyRewrite() },
+                    canReplace: canReplace,
+                    onCopy: { self?.copyResult() },
+                    onReplace: { self?.onReplace?(presentation.output) },
                     onToggleChanges: { self?.toggleChanges() },
                     onNoteLink: { self?.open($0) }
                 )
@@ -234,11 +253,17 @@ final class PopupController {
         layout()
     }
 
-    /// The Copy button: copies the clean rewritten text and closes the popup.
-    private func copyRewrite() {
-        guard case .rewrite(let presentation) = state else { return }
+    /// The Copy button: copies the result (the clean rewritten text, or the translation) and
+    /// closes the popup.
+    private func copyResult() {
+        let text: String
+        switch state {
+        case .rewrite(let presentation): text = presentation.output
+        case .result(let translation): text = translation.text
+        default: return
+        }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(presentation.output, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
         close()
     }
 

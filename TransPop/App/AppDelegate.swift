@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onChooseAction = { [weak self] action in self?.run(action, source: "action menu") }
         popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
         popup.onLeaveLanguageList = { [weak self] in self?.returnToActionMenu() }
+        popup.onReplace = { [weak self] text in self?.replaceSelection(with: text) }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -163,11 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-popup-grammar <case> --snapshot <png> [--dark]` shows a fixed grammar or polish
-        // popup state (see RewritePopupSamples.names).
+        // `--selftest-popup-grammar <case> --snapshot <png> [--dark] [--replace]` shows a fixed grammar,
+        // polish or menu translation popup state (see RewritePopupSamples.names), with Replace if asked.
         if let name = Self.argument(after: "--selftest-popup-grammar"), let state = RewritePopupSamples.state(name),
            let screen = NSScreen.main {
             if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            popup.replaceEnabled = CommandLine.arguments.contains("--replace")
             popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
             if let path = Self.argument(after: "--snapshot") {
                 Task { [popup] in
@@ -330,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let selection {
                 runOnGrabbed(selection, source: source, perform: perform)
             } else {
-                runOnSelection(source: source, perform: perform)
+                runOnSelection(source: source, replaceable: true, perform: perform)
             }
         case .translateArea:
             translateArea(source: source)
@@ -418,6 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         /// The selected text as grabbed (nil when nothing is selected).
         var text: String?
         var anchor: PopupAnchor
+        /// Where to put a result back (Replace).
+        var target: SelectionTarget?
     }
 
     private func grabSelection(returningApp: NSRunningApplication?, pointer: CGPoint, trace: RequestTrace) async throws -> GrabbedSelection {
@@ -432,17 +436,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let anchor = result.selectionBounds.map { PopupAnchor.selection($0, pointer: pointer) } ?? .pointer(pointer)
         guard let text = result.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             trace.add("\(via) · no text selected")
-            return GrabbedSelection(text: nil, anchor: anchor)
+            return GrabbedSelection(text: nil, anchor: anchor, target: nil)
         }
         trace.add("\(via) · \(text.count) chars: \(text)")
         trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
         trace.add("  grab \(Self.ms(clock.now - started))")
-        return GrabbedSelection(text: text, anchor: anchor)
+        return GrabbedSelection(text: text, anchor: anchor, target: result.target)
     }
 
     /// Grabs the selection (closing any popup first), then runs `perform` with it; shows why when
     /// there is nothing to work on.
-    private func runOnSelection(source: String,
+    /// - Parameter replaceable: Whether the result offers Replace.
+    private func runOnSelection(source: String, replaceable: Bool = false,
                                 perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
         areaSelection.cancel()
         currentTask?.cancel()
@@ -460,6 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     popup.show(.message("No text selected."), anchor: .pointer(pointer))
                     return
                 }
+                self.prepareReplace(for: replaceable ? grabbed : nil)
                 await perform(text, grabbed.anchor, trace)
             } catch where error is CancellationError || Task.isCancelled {
                 // A newer request replaced this one.
@@ -474,16 +480,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Runs `perform` on a selection grabbed earlier (when the action menu opened).
+    /// Runs `perform` on a selection grabbed earlier (when the action menu opened). Its results
+    /// offer Replace.
     private func runOnGrabbed(_ selection: GrabbedSelection, source: String,
                               perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
         currentTask?.cancel()
         guard let text = selection.text else { return }
+        prepareReplace(for: selection)
         currentTask = Task {
             let trace = RequestTrace(prefix: source)
             defer { trace.flush() }
             await perform(text, selection.anchor, trace)
             if Task.isCancelled { trace.discard() }
+        }
+    }
+
+    // MARK: - Replace
+
+    /// Where Replace writes, for the result in the popup (nil: Replace isn't offered).
+    private var replaceTarget: (target: SelectionTarget, anchor: PopupAnchor)?
+    private let replacer = SelectionReplacer()
+
+    private func prepareReplace(for selection: GrabbedSelection?) {
+        replaceTarget = selection.flatMap { selection in selection.target.map { ($0, selection.anchor) } }
+        popup.replaceEnabled = replaceTarget != nil
+    }
+
+    /// The popup's Replace: closes the popup (so the app gets its keys back), then writes the text
+    /// in place of the selection, or copies it and says why.
+    private func replaceSelection(with text: String) {
+        guard let (target, anchor) = replaceTarget else { return }
+        replaceTarget = nil
+        popup.close()
+        Task { [replacer, popup, log] in
+            let outcome = await replacer.replace(target, with: text)
+            log.info("Replace: \(outcome)")
+            switch outcome {
+            case .replaced:
+                break
+            case .copied:
+                popup.show(.message("Couldn't replace the text here. Copied instead."), anchor: anchor)
+            case .selectionChanged:
+                popup.show(.message("The selection changed, so the text was copied instead."), anchor: anchor)
+            }
         }
     }
 

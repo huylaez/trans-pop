@@ -153,28 +153,44 @@ final class PopupContentView: NSView {
     /// Shows a rewrite result (marked or clean text, then the footer) and returns the size the popup
     /// needs, capped at `maxHeight` (the text scrolls beyond that; the footer stays visible).
     func applyRewrite(_ presentation: RewritePresentation, maxHeight: CGFloat,
-                      footer: (CGFloat?) -> RewriteFooterView) -> CGSize {
+                      footer: @escaping (CGFloat?) -> RewriteFooterView) -> CGSize {
+        let base = Self.attributes(color: .labelColor)
+        let showsFooter = !RewriteFooterView.isEmpty(for: presentation)
+        return applyText(MarkedText.attributed(presentation, base: base), maxHeight: maxHeight,
+                         footer: showsFooter ? { AnyView(footer($0)) } : nil)
+    }
+
+    /// Shows a translation with a footer of actions (Copy, Replace, Dictionary) instead of the
+    /// single link, and returns its size.
+    func applyTranslation(_ text: String, maxHeight: CGFloat,
+                          footer: @escaping (CGFloat?) -> TranslationFooterView) -> CGSize {
+        applyText(NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor)),
+                  maxHeight: maxHeight, footer: { AnyView(footer($0)) })
+    }
+
+    /// Text (scrolling beyond `maxHeight`) with an optional SwiftUI footer under it.
+    private func applyText(_ text: NSAttributedString, maxHeight: CGFloat,
+                           footer: ((CGFloat?) -> AnyView)?) -> CGSize {
         linkAction = nil
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
 
-        let base = Self.attributes(color: .labelColor)
-        textView.textStorage?.setAttributedString(MarkedText.attributed(presentation, base: base))
+        textView.textStorage?.setAttributedString(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         let textSize = measuredTextSize()
 
         let maxTextWidth = Self.maxWidth - Self.padding.left - Self.padding.right
-        let showsFooter = !RewriteFooterView.isEmpty(for: presentation)
         var contentWidth = ceil(textSize.width)
         var footerHeight: CGFloat = 0
-        if showsFooter {
-            rewriteFooter.rootView = AnyView(footer(nil))
+        if let footer {
+            rewriteFooter.rootView = footer(nil)
             contentWidth = min(maxTextWidth, max(contentWidth, ceil(rewriteFooter.fittingSize.width)))
-            rewriteFooter.rootView = AnyView(footer(contentWidth))
+            rewriteFooter.rootView = footer(contentWidth)
             footerHeight = ceil(rewriteFooter.fittingSize.height)
         }
+        let showsFooter = footer != nil
         rewriteFooter.isHidden = !showsFooter
         let footerBlock = showsFooter ? footerHeight + Self.footerGap : 0
 

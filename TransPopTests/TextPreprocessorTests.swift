@@ -47,12 +47,12 @@ struct TextPreprocessorTests {
 
 struct MenuCopySearchOrderTests {
     @Test func startsAtEditMenuThenAlternates() {
-        #expect(MenuCopyAction.searchOrder(count: 7) == [3, 2, 4, 1, 5, 0, 6])
+        #expect(EditMenuAction.searchOrder(count: 7) == [3, 2, 4, 1, 5, 0, 6])
     }
 
     @Test func handlesShortMenuBars() {
-        #expect(MenuCopyAction.searchOrder(count: 2) == [1, 0])
-        #expect(MenuCopyAction.searchOrder(count: 0) == [])
+        #expect(EditMenuAction.searchOrder(count: 2) == [1, 0])
+        #expect(EditMenuAction.searchOrder(count: 0) == [])
     }
 }
 
