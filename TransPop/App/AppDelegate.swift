@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let translator: Translator = GoogleGtxTranslator()
     private let apple = AppleTranslator()
     private lazy var service = TranslationService(google: translator, apple: apple)
+    private lazy var grammarFix = GrammarFixService()
+    private lazy var polish = PolishService()
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
     private let areaSelection = RegionSelectionOverlay()
@@ -61,6 +63,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 fflush(stdout)
             }
+        }
+        // `--selftest-grammar <text>` / `--selftest-polish <text>` run one text through that feature;
+        // `--selftest-grammar-samples` / `--selftest-polish-samples` run the plan's sample sets.
+        if let text = Self.argument(after: "--selftest-grammar") {
+            Task { [grammarFix] in await GrammarFixSelfTest.run([text], service: grammarFix) }
+        }
+        if CommandLine.arguments.contains("--selftest-grammar-samples") {
+            Task { [grammarFix] in await GrammarFixSelfTest.run(GrammarFixSelfTest.samples, service: grammarFix) }
+        }
+        if let text = Self.argument(after: "--selftest-polish") {
+            Task { [polish] in await PolishSelfTest.run([text], service: polish) }
+        }
+        if CommandLine.arguments.contains("--selftest-polish-samples") {
+            Task { [polish] in await PolishSelfTest.run(PolishSelfTest.samples, service: polish) }
         }
         // `open TransPop.app --args --selftest-translate` translates a fixed word at launch,
         // to check the network path of the app process without a key press.
@@ -398,4 +414,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func ms(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.milliseconds]))
     }
+
+    #if DEBUG
+    /// The command-line argument that follows `flag`, if any.
+    private static func argument(after flag: String) -> String? {
+        let arguments = CommandLine.arguments
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+    #endif
 }
