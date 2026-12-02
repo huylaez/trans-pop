@@ -13,8 +13,6 @@ nonisolated struct GrammarFixResult: Equatable, Sendable {
         case languageNotSupported(Language)
         /// The model's answer was rejected or the model failed.
         case couldNotFix
-        /// The custom LLM couldn't be reached; Apple Intelligence (or spelling only) was used.
-        case customLLMUnreachable
     }
 
     /// The text that was checked (trimmed).
@@ -28,18 +26,21 @@ nonisolated struct GrammarFixResult: Equatable, Sendable {
 
 nonisolated enum GrammarFixError: LocalizedError, Equatable, Sendable {
     case noText
-    case tooLong
+    /// Longer than the chosen engine takes (its `ModelCapacity.maxTextLength`).
+    case tooLong(Int)
     case notAvailable(Language?)
     case guardrailViolation
     /// The custom LLM's settings need fixing.
     case service(ServiceIssue)
+    /// The custom LLM couldn't be reached (no fallback to another engine).
+    case serviceUnreachable(String)
 
     var errorDescription: String? {
         switch self {
         case .noText:
             "No text selected."
-        case .tooLong:
-            "Grammar fixing works on up to \(GrammarFixService.characterLimit.formatted()) characters."
+        case .tooLong(let limit):
+            "Grammar fixing works on up to \(limit.formatted()) characters with this engine."
         case .notAvailable(let language?):
             "Grammar check isn't available for \(language.displayName)."
         case .notAvailable(nil):
@@ -48,17 +49,17 @@ nonisolated enum GrammarFixError: LocalizedError, Equatable, Sendable {
             "Apple Intelligence can't check this text."
         case .service(let issue):
             issue.message
+        case .serviceUnreachable(let reason):
+            "Your LLM couldn't be reached (\(reason)). Try again later."
         }
     }
 }
 
-/// Fixes grammar with the custom LLM when the user chose one, else Apple Intelligence; falls back
-/// from an unreachable custom LLM to Apple Intelligence, and to spelling only (`NSSpellChecker`)
-/// when the model can't be used, doesn't support the language, fails, or gives an answer the
-/// rules reject. A custom LLM's settings problems are shown, not hidden by a fallback.
+/// Fixes grammar with the chosen engine: the custom LLM, or Apple Intelligence. The engines don't
+/// stand in for each other: a custom LLM that is misconfigured or unreachable is reported. Within
+/// an engine, spelling only (`NSSpellChecker`) is the fallback when the answer is rejected, and,
+/// for Apple Intelligence, when it can't be used or doesn't support the language.
 final class GrammarFixService {
-    nonisolated static let characterLimit = 5_000
-
     private let rewriter: ModelRewriter
     /// The custom LLM, when the user chose it (read for every request).
     private let customRewriter: () -> ModelRewriter?
@@ -86,11 +87,12 @@ final class GrammarFixService {
     func fix(_ rawText: String) async throws -> GrammarFixResult {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw GrammarFixError.noText }
-        guard text.count <= Self.characterLimit else { throw GrammarFixError.tooLong }
-
         let language = detector.detect(text)
-        var unreachable: GrammarFixResult.Note?
+
         if let custom = customRewriter() {
+            guard text.count <= custom.capacity.maxTextLength else {
+                throw GrammarFixError.tooLong(custom.capacity.maxTextLength)
+            }
             do {
                 let fixed = try await custom.rewrite(text, with: task)
                 return GrammarFixResult(input: text, text: fixed, engine: .customLLM)
@@ -99,26 +101,28 @@ final class GrammarFixService {
             } catch RewriteModelError.serviceRefused(let issue) {
                 throw GrammarFixError.service(issue)
             } catch RewriteModelError.serviceUnreachable(let reason) {
-                log.info("custom LLM unreachable (\(reason)); using Apple Intelligence")
-                unreachable = .customLLMUnreachable
+                throw GrammarFixError.serviceUnreachable(reason)
             } catch {
                 log.info("custom LLM answer not used: \(error)")
                 return try spellingOnly(text, language: language, note: .couldNotFix)
             }
         }
 
+        guard text.count <= rewriter.capacity.maxTextLength else {
+            throw GrammarFixError.tooLong(rewriter.capacity.maxTextLength)
+        }
         switch rewriter.readiness(for: language) {
         case .unavailable(let reason):
-            return try spellingOnly(text, language: language, note: unreachable ?? .modelUnavailable(reason))
+            return try spellingOnly(text, language: language, note: .modelUnavailable(reason))
         case .languageNotSupported(let language):
-            return try spellingOnly(text, language: language, note: unreachable ?? .languageNotSupported(language))
+            return try spellingOnly(text, language: language, note: .languageNotSupported(language))
         case .ready:
             break
         }
 
         do {
             let fixed = try await rewriter.rewrite(text, with: task)
-            return GrammarFixResult(input: text, text: fixed, engine: .appleIntelligence, note: unreachable)
+            return GrammarFixResult(input: text, text: fixed, engine: .appleIntelligence)
         } catch is CancellationError {
             throw CancellationError()
         } catch RewriteModelError.guardrailViolation {

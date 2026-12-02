@@ -153,14 +153,14 @@ struct CustomLLMFallbackTests {
         #expect(result.text == "They go home after school every day.")
     }
 
-    @Test func grammarFallsBackToAppleIntelligenceWhenUnreachable() async throws {
-        let apple = StubRewriteModel { StubRewriteModel.echo($0).replacingOccurrences(of: "goes", with: "go") }
+    @Test func grammarReportsAnUnreachableLLMWithoutFallingBack() async {
+        let apple = StubRewriteModel { _ in Issue.record("Apple Intelligence must not stand in"); return "" }
         let service = GrammarFixService(rewriter: ModelRewriter(model: apple),
                                         customRewriter: { ModelRewriter(model: self.failing(.serviceUnreachable("offline"))) })
-        let result = try await service.fix("They goes home after school every day.")
-        #expect(result.engine == .appleIntelligence)
-        #expect(result.note == .customLLMUnreachable)
-        #expect(GrammarFixPresentation.make(result).note?.text == "Your LLM couldn't be reached, so Apple Intelligence was used.")
+        await #expect(throws: GrammarFixError.serviceUnreachable("offline")) {
+            try await service.fix("They goes home after school every day.")
+        }
+        #expect(apple.requests.isEmpty)
     }
 
     @Test func grammarShowsSettingsProblemsWithoutFallback() async {
@@ -173,22 +173,34 @@ struct CustomLLMFallbackTests {
         #expect(GrammarFixError.service(.keyRefused).localizedDescription == "The API key was refused.")
     }
 
-    @Test func polishFallsBackAndReportsIt() async throws {
-        let apple = StubRewriteModel { StubRewriteModel.echo($0) + " Indeed." }
+    @Test func polishReportsAnUnreachableLLMWithoutFallingBack() async {
+        let apple = StubRewriteModel { _ in Issue.record("Apple Intelligence must not stand in"); return "" }
         let service = PolishService(rewriter: ModelRewriter(model: apple),
                                     customRewriter: { ModelRewriter(model: self.failing(.serviceUnreachable("HTTP 503"))) })
-        let result = try await service.polish("I am writing to tell you about the meeting next week.")
-        #expect(result.customLLMUnreachable)
-        #expect(PolishPresentation.make(result).note != nil)
+        await #expect(throws: PolishError.serviceUnreachable("HTTP 503")) {
+            try await service.polish("I am writing to tell you about the meeting next week.")
+        }
+        #expect(PolishError.serviceUnreachable("HTTP 503").localizedDescription == "Your LLM couldn't be reached (HTTP 503). Try again later.")
     }
 
-    @Test func polishWithNoModelLeftIsAnError() async {
-        let apple = StubRewriteModel()
-        apple.unavailability = .appleIntelligenceNotEnabled
-        let service = PolishService(rewriter: ModelRewriter(model: apple),
-                                    customRewriter: { ModelRewriter(model: self.failing(.serviceUnreachable("offline"))) })
-        await #expect(throws: PolishError.serviceUnreachable) {
-            try await service.polish("I am writing to tell you about the meeting next week.")
+    @Test func limitsComeFromTheChosenEngine() async throws {
+        let long = String(repeating: "They goes home after school every day. ", count: 300) // ~11,700 characters
+        let custom = StubRewriteModel { StubRewriteModel.echo($0).replacingOccurrences(of: "goes", with: "go") }
+        custom.capacity = .customLLM
+        let withLLM = GrammarFixService(rewriter: ModelRewriter(model: StubRewriteModel()),
+                                        customRewriter: { ModelRewriter(model: custom) })
+        let result = try await withLLM.fix(long)
+        #expect(result.engine == .customLLM)
+        #expect(!result.text.contains("goes"))
+        // Pieces follow the custom LLM's size, not Apple Intelligence's.
+        #expect(custom.requests.count == Int((Double(long.count) / Double(ModelCapacity.customLLM.maxPieceLength)).rounded(.up)))
+
+        let withApple = GrammarFixService(rewriter: ModelRewriter(model: StubRewriteModel()))
+        await #expect(throws: GrammarFixError.tooLong(5_000)) { try await withApple.fix(long) }
+
+        let tooLongForLLM = String(repeating: "a", count: ModelCapacity.customLLM.maxTextLength + 1)
+        await #expect(throws: PolishError.tooLong(20_000)) {
+            try await PolishService(customRewriter: { ModelRewriter(model: custom) }).polish(tooLongForLLM)
         }
     }
 }

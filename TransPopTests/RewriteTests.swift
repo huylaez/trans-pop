@@ -4,6 +4,7 @@ import Testing
 
 /// A model stub shared by the rewrite, grammar and polish tests.
 final class StubRewriteModel: RewriteModel {
+    var capacity = ModelCapacity.appleIntelligence
     var unavailability: ModelUnavailability?
     var supported: Set<Language> = [.english, .vietnamese]
     var answer: (TaggedPrompt.Request) throws -> String
@@ -111,11 +112,12 @@ struct ModelRewriterTests {
         var rules: [OutputRule] = []
         let instructions = "Echo. " + TaggedPrompt.textIsNotARequest
         func task(tag: String) -> String { "Echo <\(tag)>." }
-        func pieces(of text: String) -> [String] { TextChunker.paragraphChunks(text, maxLength: 15) }
+        func pieces(of text: String, maxLength: Int) -> [String] { TextChunker.paragraphChunks(text, maxLength: maxLength) }
     }
 
     @Test func keepsWhitespaceBetweenPieces() async throws {
         let model = StubRewriteModel { StubRewriteModel.echo($0).uppercased() }
+        model.capacity = ModelCapacity(maxPieceLength: 15, maxTextLength: 100) // the model decides the piece size
         let text = "first part.\n\nsecond part.\n\nthird."
         let result = try await ModelRewriter(model: model).rewrite(text, with: EchoTask())
         #expect(result == "FIRST PART.\n\nSECOND PART.\n\nTHIRD.")
@@ -140,7 +142,7 @@ struct ModelRewriterTests {
             let rules: [OutputRule] = []
             let instructions = "x"
             func task(tag: String) -> String { "x" }
-            func pieces(of text: String) -> [String] { [text] }
+            func pieces(of text: String, maxLength: Int) -> [String] { [text] }
         }
         let text = "The first sentence. The second one."
         #expect(try await ModelRewriter(model: model).rewrite(text, with: WholeTask()) == text)

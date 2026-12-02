@@ -13,6 +13,8 @@ struct AppleIntelligenceModel: RewriteModel {
 
     private var model: SystemLanguageModel { .default }
 
+    var capacity: ModelCapacity { .appleIntelligence }
+
     var unavailability: ModelUnavailability? {
         switch model.availability {
         case .available:

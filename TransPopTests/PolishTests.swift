@@ -19,9 +19,9 @@ struct PolishTaskTests {
     }
 
     @Test func piecesKeepParagraphsTogether() {
-        let paragraph = String(repeating: "Words in a sentence. ", count: 100)
+        let paragraph = String(repeating: "Words in a sentence. ", count: 80) // 1,680 characters: one paragraph fits a piece, two don't
         let text = [paragraph, paragraph].joined(separator: "\n\n")
-        let pieces = PolishTask().pieces(of: text)
+        let pieces = PolishTask().pieces(of: text, maxLength: ModelCapacity.appleIntelligence.maxPieceLength)
         #expect(pieces.joined() == text)
         #expect(pieces.count == 2)
     }

@@ -253,7 +253,8 @@ Visual rules:
 | | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
 | Engines | Translation engine | Pop-up: **Google** (default) / **Apple**; Apple listed only per "Engines" availability rules |
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
-| | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
+| | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines." |
+| | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
 | General | Launch at login | Toggle (`SMAppService`) |
 | Permissions | Accessibility (named as in System Settings, see below) | Status dot (Granted / Not granted) + "Open System Settings" button; note "Needed to read selected text (⌥D)." |
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
@@ -329,7 +330,7 @@ Two independent choices in Settings:
 - From = Detect language: Apple is offered when at least one installed pair translates into the target language. At translation time the source is detected locally (`NLLanguageRecognizer`); if that pair isn't installed, this counts as an Apple failure (→ fallback).
 - If Apple is selected and becomes unavailable for the current pair (languages changed, pack removed), the setting switches back to Google and Settings shows "Apple isn't available for ‹from› → ‹into›, so Google is used."
 
-**Fallback** (toggle "Use the other engine when one fails", default on):
+**Fallback** (toggle "Use the other translation engine when one fails", default on; translation only, never for Fix grammar or Polish):
 
 - Primary Google fails (429 / captcha, offline, timeout, HTTP error, unexpected response) → Apple, if the resolved pair is installed.
 - Primary Apple fails (pair not installed or unsupported, framework error) → Google.
@@ -406,12 +407,14 @@ Fix grammar in screen area   ⇧G
 
 ### 8. Fix grammar and polish
 
-**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and Fix grammar also on a screen area (the read text is unwrapped as for translation). Limit 5,000 characters.
+**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and Fix grammar also on a screen area (the read text is unwrapped as for translation).
+
+**Limits come from the model, not the feature** (`ModelCapacity`): Apple Intelligence takes pieces of up to 2,000 characters and texts of up to 5,000 (its context is 4,096 tokens for the instructions, the piece and the answer); a custom LLM pieces of up to 4,000 and texts of up to 20,000. Each feature only decides how to split: Fix grammar by sentences, Polish by whole paragraphs (so the model sees the context). The text limit is checked against the chosen engine.
 
 Code layout: a shared `Rewrite/` layer runs any `RewriteTask` (instructions, task line, pieces, output rules) with any `RewriteModel`; `Grammar/` and `Polish/` hold each feature's task, service, result, errors and presentation. Mechanism shared, policy per feature.
 
 **Engines** (Settings → Engines → Grammar engine):
-1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings", **no fallback**, or a wrong key would go unnoticed. Temporary problems (offline, timeout, 408/429/5xx) fall back to Apple Intelligence with the note "Your LLM couldn't be reached, so Apple Intelligence was used."
+1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings". Temporary problems (offline, timeout, 408/429/5xx) are shown too: "Your LLM couldn't be reached (‹reason›). Try again later." **The engines never stand in for each other** (decided 2026-12-02): a fallback would hide a wrong key, send text somewhere the user didn't pick, and hit Apple Intelligence's smaller limit for long texts.
 2. **Apple Intelligence** (Foundation Models, the default; on the Mac, nothing sent): one `LanguageModelSession` per request, greedy sampling, guided output, `maximumResponseTokens`. `prewarm()` when the action menu opens.
 3. **Spelling only** (Fix grammar only): `NSSpellChecker`'s confident corrections, when no model can be used, the model doesn't support the language, fails, or its answer is rejected; the popup says why ("Only spelling was checked. Turn on Apple Intelligence to fix grammar." + "Open System Settings ↗", "…still getting ready.", "…this Mac doesn't support Apple Intelligence.", "Couldn't fix the grammar of this text."). Polish has no spelling fallback; it says what is missing ("Polish needs Apple Intelligence. Turn it on, or use a custom LLM.", "Couldn't polish this text.").
 
@@ -421,7 +424,7 @@ Measured (2026-12-02, MacBook M4, macOS 27, Apple Intelligence): 0.4–1.5 s per
 
 **Output rules** (`OutputRule`; each task picks its own; on-device, about a millisecond): `SameLanguageRule` (skipped when the input's language isn't clear), `WordsKeptRule` (Fix grammar: ≥ 60 % of the input's words, compared lowercased without diacritics so "toi" → "tôi" counts as kept), `LengthRule` (Fix grammar 0.7–1.3 ×, Polish 0.5–1.5 ×; skipped under 20 characters). A rejected answer counts as a failed model answer. A rule only one feature needs lives in that feature's folder.
 
-**Pieces**: Fix grammar sends sentences grouped up to 1,500 characters; Polish whole paragraphs up to 2,500 (so the model sees the context). A piece too long for the context is split once more.
+**Pieces**: sized by the model (above). A piece too long for the context anyway is split once more.
 
 Known gaps (samples in plans/action-menu.md): Vietnamese typed without diacritics can come back with a wrong guess that passes the rules ("troi mua" → "trời mua" instead of "trời mưa"); Polish sometimes changes small facts ("this day" → "today"). Prompt tuning is open.
 

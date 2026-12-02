@@ -18,6 +18,8 @@ struct ChatCompletionsModel: RewriteModel {
         self.client = client
     }
 
+    var capacity: ModelCapacity { .customLLM }
+
     /// Always usable as far as availability goes; settings problems surface as `serviceRefused`.
     var unavailability: ModelUnavailability? { nil }
     /// The service decides; nothing is filtered out beforehand.

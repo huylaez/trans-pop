@@ -9,8 +9,7 @@ enum PolishPresentation {
             output: result.text,
             showsChanges: false,
             canToggleChanges: true,
-            noChangesMessage: "Nothing to polish.",
-            note: result.customLLMUnreachable ? .init(text: "Your LLM couldn't be reached, so Apple Intelligence was used.") : nil
+            noChangesMessage: "Nothing to polish."
         )
     }
 }

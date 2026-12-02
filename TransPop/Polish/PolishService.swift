@@ -4,30 +4,29 @@ nonisolated struct PolishResult: Equatable, Sendable {
     /// The text that was polished (trimmed).
     var input: String
     var text: String
-    /// The custom LLM couldn't be reached, so Apple Intelligence polished it.
-    var customLLMUnreachable = false
 
     var hasChanges: Bool { text != input }
 }
 
 nonisolated enum PolishError: LocalizedError, Equatable, Sendable {
     case noText
-    case tooLong
+    /// Longer than the chosen engine takes (its `ModelCapacity.maxTextLength`).
+    case tooLong(Int)
     case unavailable(ModelUnavailability)
     case notSupported(Language)
     case guardrailViolation
     case failed
     /// The custom LLM's settings need fixing.
     case service(ServiceIssue)
-    /// The custom LLM couldn't be reached and Apple Intelligence can't be used either.
-    case serviceUnreachable
+    /// The custom LLM couldn't be reached (no fallback to another engine).
+    case serviceUnreachable(String)
 
     var errorDescription: String? {
         switch self {
         case .noText:
             "No text selected."
-        case .tooLong:
-            "Polish works on up to \(PolishService.characterLimit.formatted()) characters."
+        case .tooLong(let limit):
+            "Polish works on up to \(limit.formatted()) characters with this engine."
         case .unavailable(.appleIntelligenceNotEnabled):
             "Polish needs Apple Intelligence. Turn it on, or use a custom LLM."
         case .unavailable(.modelNotReady):
@@ -42,18 +41,16 @@ nonisolated enum PolishError: LocalizedError, Equatable, Sendable {
             "Couldn't polish this text."
         case .service(let issue):
             issue.message
-        case .serviceUnreachable:
-            "Your LLM couldn't be reached, and Apple Intelligence isn't available."
+        case .serviceUnreachable(let reason):
+            "Your LLM couldn't be reached (\(reason)). Try again later."
         }
     }
 }
 
-/// Polishes text with the custom LLM when the user chose one, else Apple Intelligence; an
-/// unreachable custom LLM falls back to Apple Intelligence. No spelling-only fallback: spelling
-/// fixes aren't a polish, so when no model can be used or the answer is rejected, the popup says so.
+/// Polishes text with the chosen engine: the custom LLM, or Apple Intelligence. No fallback of
+/// any kind: the engines don't stand in for each other, and spelling fixes aren't a polish, so
+/// when the engine can't be used or its answer is rejected, the popup says so.
 final class PolishService {
-    nonisolated static let characterLimit = 5_000
-
     private let rewriter: ModelRewriter
     private let customRewriter: () -> ModelRewriter?
     private let task: PolishTask
@@ -77,11 +74,12 @@ final class PolishService {
     func polish(_ rawText: String) async throws -> PolishResult {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw PolishError.noText }
-        guard text.count <= Self.characterLimit else { throw PolishError.tooLong }
-
         let language = detector.detect(text)
-        var unreachable = false
+
         if let custom = customRewriter() {
+            guard text.count <= custom.capacity.maxTextLength else {
+                throw PolishError.tooLong(custom.capacity.maxTextLength)
+            }
             do {
                 return PolishResult(input: text, text: try await custom.rewrite(text, with: task))
             } catch is CancellationError {
@@ -89,22 +87,24 @@ final class PolishService {
             } catch RewriteModelError.serviceRefused(let issue) {
                 throw PolishError.service(issue)
             } catch RewriteModelError.serviceUnreachable(let reason) {
-                log.info("custom LLM unreachable (\(reason)); using Apple Intelligence")
-                unreachable = true
+                throw PolishError.serviceUnreachable(reason)
             } catch {
                 log.info("custom LLM answer not used: \(error)")
                 throw PolishError.failed
             }
         }
 
+        guard text.count <= rewriter.capacity.maxTextLength else {
+            throw PolishError.tooLong(rewriter.capacity.maxTextLength)
+        }
         switch rewriter.readiness(for: language) {
-        case .unavailable(let reason): throw unreachable ? PolishError.serviceUnreachable : PolishError.unavailable(reason)
+        case .unavailable(let reason): throw PolishError.unavailable(reason)
         case .languageNotSupported(let language): throw PolishError.notSupported(language)
         case .ready: break
         }
 
         do {
-            return PolishResult(input: text, text: try await rewriter.rewrite(text, with: task), customLLMUnreachable: unreachable)
+            return PolishResult(input: text, text: try await rewriter.rewrite(text, with: task))
         } catch is CancellationError {
             throw CancellationError()
         } catch RewriteModelError.guardrailViolation {

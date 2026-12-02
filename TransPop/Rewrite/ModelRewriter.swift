@@ -35,10 +35,12 @@ struct ModelRewriter {
         model.prewarm()
     }
 
+    var capacity: ModelCapacity { model.capacity }
+
     /// Throws `RewriteModelError`, `RejectedAnswer` or `CancellationError`.
     func rewrite(_ text: String, with task: RewriteTask) async throws -> String {
         var result = ""
-        for piece in task.pieces(of: text) {
+        for piece in task.pieces(of: text, maxLength: model.capacity.maxPieceLength) {
             try Task.checkCancellation()
             result += try await rewrite(piece: piece, with: task, maySplit: true)
         }

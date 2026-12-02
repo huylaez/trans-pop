@@ -19,7 +19,7 @@ nonisolated enum RewriteModelError: Error, Equatable, Sendable {
     /// unnoticed).
     case serviceRefused(ServiceIssue)
     /// A custom LLM couldn't be reached for now (offline, timeout, rate limit, server error);
-    /// the feature falls back to Apple Intelligence.
+    /// reported to the user, no other engine stands in.
     case serviceUnreachable(String)
     /// The answer was cut off at the response limit.
     case cutOff
@@ -47,9 +47,23 @@ nonisolated enum ServiceIssue: Equatable, Sendable {
     }
 }
 
-/// A language model that answers one tagged request. Apple Intelligence today; a custom LLM
-/// later (plans/action-menu.md → F6).
+/// How much text a model takes: the model's context decides this, not the feature.
+nonisolated struct ModelCapacity: Equatable, Sendable {
+    /// The longest piece sent in one request (the answer must fit the context too).
+    var maxPieceLength: Int
+    /// The longest text the feature accepts with this model.
+    var maxTextLength: Int
+
+    /// Apple Intelligence: a 4,096-token context for instructions, the piece and its answer.
+    static let appleIntelligence = ModelCapacity(maxPieceLength: 2_000, maxTextLength: 5_000)
+    /// A custom LLM: larger contexts are the norm; pieces stay moderate so one slow answer doesn't
+    /// hit the timeout.
+    static let customLLM = ModelCapacity(maxPieceLength: 4_000, maxTextLength: 20_000)
+}
+
+/// A language model that answers one tagged request: Apple Intelligence or the user's own LLM.
 protocol RewriteModel {
+    var capacity: ModelCapacity { get }
     /// nil when the model can be used.
     var unavailability: ModelUnavailability? { get }
     func supports(_ language: Language) -> Bool

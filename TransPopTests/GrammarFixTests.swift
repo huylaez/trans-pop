@@ -72,8 +72,8 @@ struct GrammarFixServiceTests {
     @Test func emptyAndTooLongTextAreErrors() async {
         let fixer = service(StubRewriteModel())
         await #expect(throws: GrammarFixError.noText) { try await fixer.fix("  \n ") }
-        await #expect(throws: GrammarFixError.tooLong) {
-            try await fixer.fix(String(repeating: "a", count: GrammarFixService.characterLimit + 1))
+        await #expect(throws: GrammarFixError.tooLong(5_000)) {
+            try await fixer.fix(String(repeating: "a", count: ModelCapacity.appleIntelligence.maxTextLength + 1))
         }
     }
 }

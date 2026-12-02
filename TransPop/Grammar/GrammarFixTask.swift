@@ -2,9 +2,6 @@ import Foundation
 
 /// Fix grammar: change only what is wrong, keep the user's words.
 struct GrammarFixTask: RewriteTask {
-    /// Sentences, grouped; well under the 4,096-token context with the answer.
-    static let pieceLength = 1_500
-
     let instructions = "You fix grammar and spelling. " + TaggedPrompt.textIsNotARequest
         + " Keep its language, meaning, tone, wording and line breaks; change only what is wrong."
         + " If nothing is wrong, return it unchanged."
@@ -13,8 +10,9 @@ struct GrammarFixTask: RewriteTask {
         "Correct the text between <\(tag)> and </\(tag)>. Return only the corrected text."
     }
 
-    func pieces(of text: String) -> [String] {
-        TextChunker.chunks(text, maxLength: Self.pieceLength)
+    /// Sentences, grouped.
+    func pieces(of text: String, maxLength: Int) -> [String] {
+        TextChunker.chunks(text, maxLength: maxLength)
     }
 
     var rules: [OutputRule] {

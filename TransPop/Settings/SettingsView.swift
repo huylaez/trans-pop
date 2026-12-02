@@ -78,8 +78,8 @@ struct SettingsView: View {
                     Text("Used for single words.")
                 }
                 Toggle(isOn: Binding(get: { preferences.fallbackEnabled }, set: settings.setFallbackEnabled)) {
-                    Text("Use the other engine when one fails")
-                    Text("For example, when Google is rate-limited or you are offline.")
+                    Text("Use the other translation engine when one fails")
+                    Text("Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines.")
                 }
                 GrammarEngineSettings(settings: settings)
             }
