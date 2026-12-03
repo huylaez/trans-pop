@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="100 100 824 824">
-  <!-- TransPop logo: a selected word and the popup right under it. Yellow, ink and white only. -->
+  <!-- TransPop logo: a selected "A" and the popup under it answering in 文. Drawn strokes, no fonts. Yellow, ink and white only. -->
   <rect x="100" y="100" width="824" height="824" rx="186" fill="#FFD84D"/>
-  <rect x="382" y="226" width="260" height="84" rx="26" fill="#FFFFFF"/>
-  <path d="M232 470 a90 90 0 0 1 90 -90 H442 L512 316 L582 380 H702 a90 90 0 0 1 90 90 V708 a90 90 0 0 1 -90 90 H322 a90 90 0 0 1 -90 -90 Z" fill="#17181F"/>
-  <rect x="322" y="510" width="380" height="76" rx="38" fill="#FFD84D"/>
-  <rect x="322" y="626" width="240" height="76" rx="38" fill="#FFFFFF"/>
+  <rect x="367" y="202" width="290" height="236" rx="52" fill="#FFFFFF"/>
+  <path d="M454 388 L512 254 L570 388 M474 342 H550" fill="none" stroke="#17181F" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M282 624 a86 86 0 0 1 86 -86 H442 L512 468 L582 538 H656 a86 86 0 0 1 86 86 V742 a86 86 0 0 1 -86 86 H368 a86 86 0 0 1 -86 -86 Z" fill="#17181F"/>
+  <path d="M506 603 L522 638 M420 638 H604 M570 638 C546 724 492 756 422 776 M456 638 C498 724 548 756 604 772" fill="none" stroke="#FFD84D" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
