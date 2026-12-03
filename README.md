@@ -23,6 +23,19 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td valign="top" align="center">
+      <img src="docs/images/grammar-scene.png" width="300" alt="A sentence with grammar mistakes is selected in an email; the TransPop popup under it shows the corrected sentence with the removed words struck through and the added words in green, a change count, and Copy and Replace buttons">
+      <br><sub><b>⌥E</b> then <b>G</b>: fix grammar, changes marked</sub>
+    </td>
+    <td valign="top" align="center">
+      <img src="docs/images/polish-scene.png" width="300" alt="An awkward sentence is selected in an email; the TransPop popup under it shows a polished version that reads naturally, with Copy, Replace and Show changes buttons">
+      <br><sub><b>⌥E</b> then <b>P</b>: polish, so it reads naturally</sub>
+    </td>
+  </tr>
+</table>
+
 ## Download
 
 **[Download TransPop.dmg](https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huylaez/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
@@ -166,7 +179,7 @@ DESIGN.md       design document
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 ```
 
-README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`.
+README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The grammar and polish images use the same script with `--title "New Message" --width 520 --text <body> --select <sentence>`, with popups from `--selftest-popup-grammar fix --replace` and `--selftest-popup-grammar polish --replace`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`.
 
 Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging).
 
