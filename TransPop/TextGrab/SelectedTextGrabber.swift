@@ -17,6 +17,8 @@ struct GrabResult {
     var appName: String
     /// Where the selection is on screen, in AppKit screen coordinates, when the app reports it.
     var selectionBounds: CGRect? = nil
+    /// Where the selection was, for putting a result back in its place (Replace).
+    var target: SelectionTarget? = nil
 }
 
 protocol TextGrabber {
@@ -40,7 +42,7 @@ enum TextGrabError: LocalizedError {
 /// Tries, in order: Accessibility → the app's Copy menu item → a synthesized ⌘C.
 final class SelectedTextGrabber: TextGrabber {
     private let axReader = AXSelectionReader()
-    private let menuCopy = MenuCopyAction()
+    private let menuCopy = EditMenuAction.copy
     private let keyCopy = KeyCopyAction()
     private let pasteboardGuard = PasteboardGuard()
     private let log = AppLog(category: "textgrab")
@@ -62,10 +64,11 @@ final class SelectedTextGrabber: TextGrabber {
         let text = focused.flatMap(axReader.selectedText(of:))
         // Bounds are useful even when the text itself has to come from a copy.
         var bounds = selectionBounds(of: focused)
+        let target = SelectionTarget(appElement: appElement, focused: focused)
 
         if let text {
             log.info("Got selection via Accessibility")
-            return GrabResult(text: text, method: .accessibility, appName: appName, selectionBounds: bounds)
+            return GrabResult(text: text, method: .accessibility, appName: appName, selectionBounds: bounds, target: target)
         }
 
         let timeout: Duration = app.bundleIdentifier == Self.safariBundleID ? .milliseconds(400) : .milliseconds(200)
@@ -81,7 +84,7 @@ final class SelectedTextGrabber: TextGrabber {
             }
             log.info("Menu Copy returned \(text == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
-            return GrabResult(text: text, method: .menuCopy, appName: appName, selectionBounds: bounds)
+            return GrabResult(text: text, method: .menuCopy, appName: appName, selectionBounds: bounds, target: target)
         case .disabled:
             log.info("Copy menu item is disabled: no selection")
             return GrabResult(text: nil, method: .menuCopyDisabled, appName: appName)
@@ -93,7 +96,7 @@ final class SelectedTextGrabber: TextGrabber {
             }
             log.info("Simulated ⌘C returned \(text == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
-            return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds)
+            return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds, target: target)
         }
     }
 
@@ -120,7 +123,7 @@ final class SelectedTextGrabber: TextGrabber {
 
     #if DEBUG
     /// Why Accessibility didn't give the text, and what the menu lookup found (debug builds only).
-    private static func logDiagnostics(appName: String, appElement: AXUIElement, focused: AXUIElement?, lookup: MenuCopyAction.Lookup) {
+    private static func logDiagnostics(appName: String, appElement: AXUIElement, focused: AXUIElement?, lookup: EditMenuAction.Lookup) {
         func describe(_ attribute: String, of element: AXUIElement) -> String {
             do {
                 guard let value = try element.rawValue(of: attribute) else { return "no value" }

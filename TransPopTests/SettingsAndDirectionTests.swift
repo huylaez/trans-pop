@@ -71,9 +71,18 @@ struct TranslationPreferencesTests {
         #expect(preferences.target == .english)
     }
 
-    @Test func reverseIsInactiveWithDetectLanguage() {
-        #expect(!TranslationPreferences(source: .auto, reverse: true).isReverseActive)
-        #expect(TranslationPreferences(source: .language(.english), reverse: true).isReverseActive)
+    @Test func intoTranslatesFromAnyLanguage() {
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, engine: .apple).into(.japanese)
+        #expect(preferences.source == .auto)
+        #expect(preferences.target == .japanese)
+        #expect(preferences.engine == .apple)
+    }
+
+    @Test func oldReverseSettingIsRemoved() {
+        let defaults = UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
+        defaults.set(true, forKey: "translation.reverse")
+        _ = AppSettings(defaults: defaults)
+        #expect(defaults.object(forKey: "translation.reverse") == nil)
     }
 
     @Test func settingsPersistAndKeepDefaults() {
@@ -81,13 +90,11 @@ struct TranslationPreferencesTests {
         let first = AppSettings(defaults: defaults)
         #expect(first.preferences == TranslationPreferences())
         first.setSource(.language(.english))
-        first.setReverse(true)
         first.setEngine(.apple)
         first.setFallbackEnabled(false)
 
         let second = AppSettings(defaults: defaults)
         #expect(second.preferences.source == .language(.english))
-        #expect(second.preferences.reverse)
         #expect(second.preferences.engine == .apple)
         #expect(!second.preferences.fallbackEnabled)
     }
@@ -100,33 +107,5 @@ struct TranslationPreferencesTests {
         #expect(settings.engineNote == "not installed")
         settings.setEngine(.apple)
         #expect(settings.engineNote == nil)
-    }
-}
-
-struct DirectionResolverTests {
-    private let enToVi = TranslationPreferences(source: .language(.english), target: .vietnamese, reverse: true)
-
-    @Test func reverseOffUsesTheSettingsAsIs() {
-        let plan = DirectionResolver.plan(for: TranslationPreferences(source: .language(.english), target: .vietnamese), detected: .vietnamese)
-        #expect(plan == .init(source: "en", target: .vietnamese, reverseCheck: nil))
-    }
-
-    @Test func detectLanguageIgnoresReverse() {
-        let plan = DirectionResolver.plan(for: TranslationPreferences(source: .auto, target: .vietnamese, reverse: true), detected: .vietnamese)
-        #expect(plan == .init(source: "auto", target: .vietnamese, reverseCheck: nil))
-    }
-
-    @Test func reverseOnAndTextInTargetLanguageFlips() {
-        #expect(DirectionResolver.plan(for: enToVi, detected: .vietnamese) == .init(source: "vi", target: .english, reverseCheck: nil))
-    }
-
-    @Test func reverseOnAndTextInAnotherLanguageKeepsDirection() {
-        #expect(DirectionResolver.plan(for: enToVi, detected: .english) == .init(source: "en", target: .vietnamese, reverseCheck: nil))
-        #expect(DirectionResolver.plan(for: enToVi, detected: .french) == .init(source: "en", target: .vietnamese, reverseCheck: nil))
-    }
-
-    @Test func reverseOnAndUnknownLanguageAsksGoogle() {
-        let plan = DirectionResolver.plan(for: enToVi, detected: nil)
-        #expect(plan == .init(source: "auto", target: .vietnamese, reverseCheck: .init(from: .vietnamese, to: .english)))
     }
 }

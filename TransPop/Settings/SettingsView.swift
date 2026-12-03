@@ -43,11 +43,6 @@ struct SettingsView: View {
                 LanguagePicker(title: "Translate into", selection: .language(preferences.target), includesDetect: false) { choice in
                     if let language = choice.language { settings.setTarget(language) }
                 }
-                Toggle(isOn: Binding(get: { preferences.reverse && preferences.source != .auto }, set: settings.setReverse)) {
-                    Text("Reverse when text is in \(preferences.target.displayName)")
-                    Text(reverseSubtitle)
-                }
-                .disabled(preferences.source == .auto)
             }
 
             Section("Engines") {
@@ -83,9 +78,10 @@ struct SettingsView: View {
                     Text("Used for single words.")
                 }
                 Toggle(isOn: Binding(get: { preferences.fallbackEnabled }, set: settings.setFallbackEnabled)) {
-                    Text("Use the other engine when one fails")
-                    Text("For example, when Google is rate-limited or you are offline.")
+                    Text("Use the other translation engine when one fails")
+                    Text("Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines.")
                 }
+                GrammarEngineSettings(settings: settings)
             }
 
             Section("General") {
@@ -149,13 +145,6 @@ struct SettingsView: View {
 
     private var availabilityKey: String {
         "\(preferences.source.storageValue)→\(preferences.target.rawValue)"
-    }
-
-    private var reverseSubtitle: String {
-        guard let from = preferences.source.language else {
-            return "Choose a language in “Translate from” to use this."
-        }
-        return "Translates \(preferences.target.displayName) → \(from.displayName) instead."
     }
 
     private var engineHint: String? {

@@ -24,6 +24,33 @@ nonisolated enum TextChunker {
         return chunks
     }
 
+    /// Whole paragraphs (split at blank lines), grouped up to `maxLength`; a paragraph longer than
+    /// that is split at sentences like `chunks`. Concatenating the pieces gives back `text` exactly.
+    static func paragraphChunks(_ text: String, maxLength: Int = defaultMaxLength) -> [String] {
+        precondition(maxLength > 0)
+        let paragraphs = text.components(separatedBy: "\n\n")
+        var units: [String] = []
+        for (index, paragraph) in paragraphs.enumerated() {
+            let unit = index < paragraphs.count - 1 ? paragraph + "\n\n" : paragraph
+            if unit.count > maxLength {
+                units += chunks(unit, maxLength: maxLength)
+            } else if !unit.isEmpty {
+                units.append(unit)
+            }
+        }
+        var pieces: [String] = []
+        var current = ""
+        for unit in units {
+            if current.count + unit.count > maxLength, !current.isEmpty {
+                pieces.append(current)
+                current = ""
+            }
+            current += unit
+        }
+        if !current.isEmpty { pieces.append(current) }
+        return pieces
+    }
+
     /// Sentences (with their trailing whitespace); a sentence longer than `maxLength` is split
     /// further at whitespace, and as a last resort at `maxLength` characters.
     private static func units(of text: String, maxLength: Int) -> [String] {

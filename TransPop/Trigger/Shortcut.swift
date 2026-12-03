@@ -13,6 +13,10 @@ nonisolated struct Shortcut: Codable, Equatable, Hashable, Sendable {
     static let defaultArea = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.option, .shift])
     /// ⌃⌥⇧D: used when the system rejects `defaultArea`.
     static let fallbackArea = Shortcut(keyCode: UInt32(kVK_ANSI_D), modifiers: [.control, .option, .shift])
+    /// ⌥E: the default "Action menu" hotkey (next to ⌥D).
+    static let defaultActionMenu = Shortcut(keyCode: UInt32(kVK_ANSI_E), modifiers: [.option])
+    /// ⌃⌥E: used when the system rejects `defaultActionMenu`.
+    static let fallbackActionMenu = Shortcut(keyCode: UInt32(kVK_ANSI_E), modifiers: [.control, .option])
 
     /// Virtual key code (`kVK_*`), layout-independent.
     let keyCode: UInt32
@@ -134,6 +138,7 @@ nonisolated extension HotKeyAction {
         switch self {
         case .translateSelection: "Translate selection"
         case .translateArea: "Translate screen area"
+        case .actionMenu: "Action menu"
         }
     }
 
@@ -141,6 +146,7 @@ nonisolated extension HotKeyAction {
         switch self {
         case .translateSelection: .default
         case .translateArea: .defaultArea
+        case .actionMenu: .defaultActionMenu
         }
     }
 
@@ -149,6 +155,7 @@ nonisolated extension HotKeyAction {
         switch self {
         case .translateSelection: .fallback
         case .translateArea: .fallbackArea
+        case .actionMenu: .fallbackActionMenu
         }
     }
 }
@@ -189,6 +196,7 @@ final class ShortcutStore {
         switch action {
         case .translateSelection: "hotkey.shortcut"
         case .translateArea: "hotkey.area.shortcut"
+        case .actionMenu: "hotkey.actionMenu.shortcut"
         }
     }
 
@@ -196,6 +204,7 @@ final class ShortcutStore {
         switch action {
         case .translateSelection: "hotkey.registrationNote"
         case .translateArea: "hotkey.area.registrationNote"
+        case .actionMenu: "hotkey.actionMenu.registrationNote"
         }
     }
 }

@@ -3,20 +3,32 @@
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision.
-- Popup shows the translation only; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
+- Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
-- Translate from any of 33 languages (or detect the language) into any of them, with an optional reverse direction.
+- Translate from any of 33 languages (or detect the language) into any of them.
+- **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), and the screen area versions. Results can **Replace** the selection.
+- Grammar and polish run on the Mac with Apple Intelligence by default, or with your own LLM service (API URL, key and model).
 - No third-party dependencies: Apple frameworks only.
 
 <table>
   <tr>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/dictionary-scene.png" width="420" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
       <br><sub>Select text, press <b>⌥D</b>: the translation right under the selection, with a dictionary for single words</sub>
     </td>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/ocr-scene.png" width="420" alt="A paused video with a burned-in English subtitle; a box is dragged around the subtitle and the TransPop popup under it shows the Vietnamese translation">
       <br><sub>Text you can't select, press <b>⌥⇧D</b> and drag a box: the text is read on the Mac and translated under the box</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/grammar-scene.png" width="300" alt="A sentence with grammar mistakes is selected in an email; the TransPop popup under it shows the corrected sentence with the removed words struck through and the added words in green, a change count, and Copy and Replace buttons">
+      <br><sub><b>⌥E</b> then <b>G</b>: fix grammar, changes marked</sub>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/images/polish-scene.png" width="300" alt="An awkward sentence is selected in an email; the TransPop popup under it shows a polished version that reads naturally, with Copy, Replace and Show changes buttons">
+      <br><sub><b>⌥E</b> then <b>P</b>: polish, so it reads naturally</sub>
     </td>
   </tr>
 </table>
@@ -97,18 +109,21 @@ Settings → Permissions shows both, each with a button that opens its pane.
 |---|---|
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
 | Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
+| All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** / **⇧G** for a screen area. Return runs the highlighted item, Esc closes |
+| Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
+| See what Polish changed | **Show changes** (Tab) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
-| Copy the translation | ⌘C in the popup (copies the selection inside it, or everything) |
+| Copy the translation | **Copy** under it, or ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcuts, Translate from / into (searchable), reverse direction, translation engine, dictionary engine, fallback, launch at login, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, permissions.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcut, Translate from and into, reverse direction, translation and dictionary engines, fallback, launch at login, Accessibility status">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, launch at login, permissions">
 </p>
 </details>
 
@@ -121,9 +136,12 @@ Settings: shortcuts, Translate from / into (searchable), reverse direction, tran
    3. A synthesized ⌘C.
 
    Steps 2 and 3 back up the clipboard first and restore it afterwards when it is safe to do so.
-3. **Translation** through `TranslationService`: picks the direction (From / Into / Reverse), the engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
+3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
+6. **Action menu (⌥E)**: grabs the selection first, then shows the menu in the popup panel; the chosen action reuses that selection.
+7. **Fix grammar and polish**: a shared layer sends the text to the model inside a randomly named tag (so the text can't pose as instructions), cleans up the answer and checks it (same language, enough of your words kept, a sensible length) before showing the changes. Fix grammar falls back to spelling only (`NSSpellChecker`) when no model can be used.
+8. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
 
 The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
@@ -134,6 +152,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
+- **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
 
 ## Project layout
 
@@ -157,7 +176,7 @@ DESIGN.md       design document
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 ```
 
-README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`.
+README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The grammar and polish images use the same script with `--compact --width 400 --text <sentence> --select <sentence>`, with popups from `--selftest-popup-grammar fix --replace` and `--selftest-popup-grammar polish --replace`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`.
 
 Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging).
 

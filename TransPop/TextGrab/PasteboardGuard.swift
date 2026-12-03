@@ -48,6 +48,31 @@ final class PasteboardGuard {
         return result
     }
 
+    /// Puts `text` on the clipboard (marked transient for clipboard managers), runs `action` (the
+    /// app's Paste), waits `settle` for the app to read it, then puts the user's clipboard back,
+    /// unless something else was written in the meantime.
+    /// - Returns: false when `action` failed (the clipboard is restored at once).
+    func paste(_ text: String, settle: Duration = .milliseconds(300), action: () throws -> Void) async -> Bool {
+        let backup = snapshot()
+        pasteboard.clearContents()
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        item.setData(Data(), forType: Self.transientType)
+        pasteboard.writeObjects([item])
+        let written = pasteboard.changeCount
+        do {
+            try action()
+        } catch {
+            restore(backup)
+            return false
+        }
+        try? await Task.sleep(for: settle)
+        if pasteboard.changeCount == written {
+            restore(backup)
+        }
+        return true
+    }
+
     /// Restore only when it cannot overwrite something another app wrote in the meantime.
     private func shouldRestore(baseline: Int, acceptedChangeCount: Int?) -> Bool {
         let current = pasteboard.changeCount

@@ -26,6 +26,8 @@ nonisolated enum HotKeyAction: UInt32, CaseIterable, Sendable {
     case translateSelection = 1
     /// ⌥⇧D: draw a box on screen and translate the text in it.
     case translateArea = 2
+    /// ⌥E: open the action menu at the pointer.
+    case actionMenu = 3
 }
 
 /// Registers global hotkeys with the Carbon Event Manager and calls back on the main actor.

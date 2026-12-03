@@ -173,28 +173,21 @@ struct TranslationServiceTests {
 
     // MARK: Direction with Google
 
-    @Test func googleReverseWithConfidentDetectionFlipsInOneRequest() async throws {
+    @Test func googleSendsOneRequestWithTheSettingsAsTheyAre() async throws {
         let google = googleAnswering(detected: "vi")
-        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, reverse: true)
+        // Text already in the target language is still sent From → Into, once (Reverse is gone).
         _ = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector(detected: .vietnamese))
-            .translate("bộ nhớ đệm", preferences: preferences)
-        #expect(google.calls.map(\.from) == ["vi"])
-        #expect(google.calls.map(\.to) == ["en"])
-    }
-
-    @Test func googleReverseWithUnknownLanguageChecksTheReportedSource() async throws {
-        let google = googleAnswering(detected: "vi")
-        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, reverse: true)
-        _ = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector(detected: nil))
-            .translate("chao", preferences: preferences)
-        #expect(google.calls.map(\.from) == ["auto", "vi"])
-        #expect(google.calls.map(\.to) == ["vi", "en"])
-    }
-
-    @Test func googleWithoutReverseSkipsDetection() async throws {
-        let google = googleAnswering()
-        _ = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector(detected: .vietnamese))
-            .translate("hello", preferences: TranslationPreferences(source: .language(.english), target: .vietnamese))
+            .translate("bộ nhớ đệm", preferences: TranslationPreferences(source: .language(.english), target: .vietnamese))
         #expect(google.calls.map(\.from) == ["en"])
+        #expect(google.calls.map(\.to) == ["vi"])
+    }
+
+    @Test func translateToUsesDetectionAndThePickedLanguage() async throws {
+        let google = googleAnswering()
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese).into(.japanese)
+        _ = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector(detected: nil))
+            .translate("hello", preferences: preferences)
+        #expect(google.calls.map(\.from) == ["auto"])
+        #expect(google.calls.map(\.to) == ["ja"])
     }
 }

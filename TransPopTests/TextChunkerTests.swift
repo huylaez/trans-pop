@@ -64,3 +64,20 @@ struct LongTextServiceTests {
         #expect(TextPreprocessor.prepare(text)?.count == 12_000)
     }
 }
+
+struct TextChunkerParagraphTests {
+    @Test func groupsWholeParagraphsAndLosesNothing() {
+        let paragraph = String(repeating: "Words in a sentence. ", count: 4)
+        let text = [paragraph, paragraph, paragraph].joined(separator: "\n\n")
+        let pieces = TextChunker.paragraphChunks(text, maxLength: paragraph.count * 2 + 4)
+        #expect(pieces.joined() == text)
+        #expect(pieces.count == 2)
+    }
+
+    @Test func splitsAParagraphTooLongAtSentences() {
+        let paragraph = String(repeating: "A sentence here. ", count: 20)
+        let pieces = TextChunker.paragraphChunks(paragraph, maxLength: 60)
+        #expect(pieces.joined() == paragraph)
+        #expect(pieces.allSatisfy { $0.count <= 60 })
+    }
+}

@@ -24,6 +24,9 @@ These triggers feed the same pipeline:
 ⌥D hotkey ──► grab text (AX → menu Copy → ⌘C) ───────────┐
 ⌥⇧D hotkey ─► drag an area → capture → read text (Vision) ─┼──► preprocess ──► translate ──► popup
 Services menu ──► text delivered by macOS (not built) ─────┘
+
+⌥E hotkey ──► grab text ──► action menu ──► translate / Translate to… / Fix grammar / Polish ──► popup (Copy · Replace)
+                                       └──► screen area actions (as ⌥⇧D, then translate or fix grammar)
 ```
 
 Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
@@ -198,17 +201,17 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 The app has three pieces of UI: the **popup**, a small **Settings window**, and the **menu bar menu**. No main window, no onboarding, no history.
 
-Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items).
+Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label, no buttons, no footer. The one exception is the single-word dictionary link below.
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.)
 
 | State | Content |
 |---|---|
 | Reading (screen area only) | "Reading text…" in secondary text color |
 | Reading takes long (screen area only) | After 1.5 s still reading: "Reading text…" + "The first time can take up to 30 seconds while macOS prepares text recognition. You can close this; the preparation continues briefly in the background. After that it's quick." Time-based rather than a "first use" flag, so it also covers a recompile after a macOS update or a cleared cache, and never shows on a normal ~100 ms read |
 | Loading | "Translating…" in secondary text color |
-| Result (sentence, paragraph) | The translation, nothing else |
-| Result (one word, dictionary data available) | The translation + a small "Dictionary ⌄" text button under it |
+| Result (sentence, paragraph) | The translation + "Copy" under it |
+| Result (one word, dictionary data available) | The translation + "Copy" and, on the right, "Dictionary ⌄" |
 | Dictionary expanded | See "Dictionary view" below |
 | Error | One short line in secondary text color, e.g. "No text selected." or "No text found in the selected area." |
 | Permission missing | What is needed and why + a link. Accessibility (⌥D): "Grant access ›" asks macOS, which shows its own dialog with "Open System Settings". Screen Recording (⌥⇧D): "Open System Settings ↗" (macOS shows its dialog only the first time) |
@@ -248,10 +251,10 @@ Visual rules:
 | | Translate screen area | Same control (default `⌥⇧D`) |
 | Translation | Translate from | Searchable list: Detect language (default) + 33 languages |
 | | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
-| | Reverse when text is in ‹Into› | Toggle, **off** by default; disabled when From = Detect language (see "Direction rules") |
 | Engines | Translation engine | Pop-up: **Google** (default) / **Apple**; Apple listed only per "Engines" availability rules |
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
-| | Use the other engine when one fails | Toggle, on (two-way fallback, see "Engines") |
+| | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines." |
+| | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
 | General | Launch at login | Toggle (`SMAppService`) |
 | Permissions | Accessibility (named as in System Settings, see below) | Status dot (Granted / Not granted) + "Open System Settings" button; note "Needed to read selected text (⌥D)." |
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
@@ -282,6 +285,7 @@ Deferred (not v1): more engines (official Cloud API, LLM), history, Services men
 - `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]` so it appears over full-screen apps.
 - Position next to `NSEvent.mouseLocation`, clamped to the `visibleFrame` of the `NSScreen` that contains the mouse (not `NSScreen.main`). Later: anchor to the selection rect via AX `kAXBoundsForRangeParameterizedAttribute`.
 - Override `canBecomeKey = true` so the panel receives `Esc`.
+- The text's scroller stays overlaid (`scrollerStyle = .overlay` after every layout): a legacy scroller (mouse attached, or "Show scroll bars: Always") took its width from the text and clipped the ends of lines in long results.
 - Close on outside click: `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])`.
 - Errors (no selection, no permission, rate limited, network) are shown in the popup, never silently swallowed.
 - Closing the popup for any reason (Esc, a click elsewhere, a hotkey, a link) cancels the task behind it: nothing is sent after the user dismissed it. The one exception is Vision's one-time model preparation (see "6. Translate a screen area"), which finishes on its own, at most 60 s. URLSession requests stop on cancellation. Vision's request throws `requestCancelled` right away (measured 2026-12-01: ~1 ms into a normal read, and 2 s into first-run model preparation, after which the process dropped from ~17 % CPU to 0 %).
@@ -324,10 +328,9 @@ Two independent choices in Settings:
 | `unsupported` | not listed |
 
 - From = Detect language: Apple is offered when at least one installed pair translates into the target language. At translation time the source is detected locally (`NLLanguageRecognizer`); if that pair isn't installed, this counts as an Apple failure (→ fallback).
-- Reverse on: the reversed pair (into → from) must also be installed when it is used; otherwise → fallback.
 - If Apple is selected and becomes unavailable for the current pair (languages changed, pack removed), the setting switches back to Google and Settings shows "Apple isn't available for ‹from› → ‹into›, so Google is used."
 
-**Fallback** (toggle "Use the other engine when one fails", default on):
+**Fallback** (toggle "Use the other translation engine when one fails", default on; translation only, never for Fix grammar or Polish):
 
 - Primary Google fails (429 / captcha, offline, timeout, HTTP error, unexpected response) → Apple, if the resolved pair is installed.
 - Primary Apple fails (pair not installed or unsupported, framework error) → Google.
@@ -351,21 +354,14 @@ Extras:
 
 Pickers are buttons that open a popover with a search field. Search matches the English name, the language's own name ("Tiếng Việt", "日本語") and the code, ignoring case and accents; Return picks the first match.
 
-### Direction rules (From / Into / Reverse)
+### Direction rules (From / Into)
 
-Settings: `from` = `auto` or a language; `into` = a language (never `auto`); `reverse` = Bool, default `false`.
+Settings: `from` = `auto` or a language; `into` = a language (never `auto`).
 
 - `from` and `into` can never be equal. Picking the language already used by the other picker swaps them, like Google Translate's swap button; if `from` was `auto`, `into` takes the first language in the list that differs.
-- `reverse` is only available when `from` is a concrete language. With `from = auto` the toggle is disabled and greyed, with the hint "Choose a language in "Translate from" to use this." Its value is kept, so it returns when a language is picked again.
-- Labels follow the selection: "Reverse when text is in ‹into›" / "Translates ‹into› → ‹from› instead."
-
-Resolving one request:
-
-- **`reverse` off, or `from = auto`:** no local detection. Send one request with `sl = from`, `tl = into` and show whatever comes back.
-- **`reverse` on (so `from` is a concrete language):**
-  1. Detect the selection's language locally with `NLLanguageRecognizer` (offline, instant). Treat it as known only if confidence ≥ 0.8 and the text has ≥ 2 words or contains script-specific characters (e.g. Vietnamese diacritics).
-  2. Known and equal to `into` → send `sl = into`, `tl = from`. Known and anything else → send `sl = from`, `tl = into`.
-  3. Unknown → send `sl = auto`, `tl = into` (a concrete `sl` would make Google echo it back in `src`, hiding the real language). If the response's `src == into`, send a second request with `sl = into`, `tl = from`; otherwise use the first response. This is the only case that costs two requests.
+- ⌥D always translates `from` → `into`: one request with `sl = from`, `tl = into`, no local detection (Apple with `from = auto` detects the source, see "Engines").
+- The other direction, or any other language, goes through the action menu: ⌥E → Translate to… (`sl = auto`, `tl` = the picked language; the last 3 picks are listed first and the latest is highlighted, so ⌥E L Return repeats it).
+- Removed 2026-12-02 (plan 2): the "Reverse when text is in ‹into›" toggle, which detected the selection's language to pick the direction. Text mixing two languages went by whichever dominated, and when the detection was unsure Google decided, sometimes after a second request, so the direction was hard to predict. The stored `translation.reverse` value is deleted at launch.
 
 The popup always shows the translation as returned, even when it equals the input (e.g. the text was already in the target language). No special "already translated" message.
 
@@ -378,13 +374,69 @@ For text that can't be selected: images, videos, scanned PDFs, games. Plan and m
 - **Overlay** (`Capture/RegionSelectionOverlay.swift`): one borderless non-activating panel per screen at `.screenSaver` level, over full-screen apps; dimmed 22 %, crosshair, the area undimmed with a white border and its size in points. Esc, a right-click or a drag under 4 pt cancels. A drag stays on the screen it started on. macOS only lets the active app change the pointer (a non-activating overlay kept the arrow), so TransPop activates itself while selecting. Cancel → activation goes straight back to the app that was active before (`yieldActivation(to:)` + `activate()`). After a drag, TransPop **stays active until the popup closes**, so the popup is an ordinary key window (Esc, ⌘C), and closing it (Esc, a hotkey) gives activation back; closing by clicking into another app doesn't, since that app activates itself. Meanwhile the user's app looks inactive (grey title bar and selection), accepted as the cost. Tried first and rejected (2026-12-01): handing activation back before showing the popup, even after waiting for the other app to report `isActive`. AppKit then reported the popup as key, but macOS kept sending keys to the other app, so Esc and ⌘C didn't reach the popup. ⌥D while such a popup is open waits for the user's app to be active again before reading its selection.
 - **Capture** (`Capture/ScreenAreaCapture.swift`): `SCScreenshotManager.captureImage(contentFilter:configuration:)` with a filter for the display that excludes TransPop's own windows (overlay, popup), `sourceRect` in display-local top-left points, at the display's pixel scale, without the cursor. **In memory only**: the image is never written to disk and is released as soon as the text is read.
 - **Reading** (`Capture/TextRecognizer.swift`): Vision `RecognizeDocumentsRequest` (macOS 26), on the Mac. Chosen over `RecognizeTextRequest` (line by line) because it returns paragraphs in reading order with their lines already joined: with spaces for Latin text, without for Chinese and Japanese. Paragraphs are joined with blank lines.
-  - Languages: "Translate from" = Detect language → Vision detects; a concrete language → read that language (plus the "Translate into" language when Reverse is active). A language Vision can't read (Greek, Hebrew, Hungarian, Khmer, Lao, Filipino) → the popup says so instead of returning garbage. Vision's list is matched by language code and script (Vision's Vietnamese is `vi-VT`).
+  - Languages: "Translate from" = Detect language → Vision detects; a concrete language → read that language. A language Vision can't read (Greek, Hebrew, Hungarian, Khmer, Lao, Filipino) → the popup says so instead of returning garbage. Vision's list is matched by language code and script (Vision's Vietnamese is `vi-VT`).
   - Measured (2026-12-01, macOS 27): ~80–130 ms for a paragraph. The very first recognition takes 12–26 s, once: the recognition models ship with macOS (`TextRecognition.framework`, the same as Live Text, nothing downloaded), and Vision compiles them for this app into `~/Library/Caches/<bundle id>/com.apple.e5rt.e5bundlecache` (4.3 MB). Later launches reuse that cache.
   - **Model preparation** (`Capture/ModelWarmUp.swift`, 2026-12-01): cancelling a recognition while Vision prepares its models throws the work away (measured: cancelled at 2 s and 8 s, the next run still took 29.5 s), so users who always pressed Esc while waiting would never get past it. The first read of each launch therefore first runs a separate recognition of a small sample image ("Preparing text recognition", drawn with Core Text), which closing the popup does **not** cancel; it stops after 60 s at most and is tried again on the next read if it failed or timed out. Capture, the user's own recognition and the translation request are still cancelled at once. It starts only after the drag (not when ⌥⇧D is pressed, not at launch). With the models already cached it takes ~0.1 s. The sample is Latin text, so other scripts (Chinese, Japanese, Korean) may still need their own preparation on their first read; not measured.
   - Resources: nothing runs in the background and there is no separate process; Vision loads the model into TransPop only when ⌥⇧D reads an area. Memory footprint 16 MB → 31 MB after the first recognition and it stays there (Vision keeps the model loaded); 0 % CPU when idle.
   - Known limitation: Vietnamese letters with a horn (ư, ơ) are sometimes misread at normal screen sizes ("lượng" → "lư'ng"). Same with every scale, font size and language setting tried, and with the line-based request; Google usually still translates the sentence correctly.
 - **Second confirmation from macOS** (seen 2026-12-01 on macOS 27): after Screen Recording is granted, the first capture shows a system alert, "“TransPop” is requesting to bypass the system private window picker and directly access your screen and audio" (Allow / Open System Settings). macOS shows it to every app that captures with ScreenCaptureKit without the system window picker. It appeared once; the user chose "Open System Settings" (not Allow), capture kept working, and it hasn't been shown again. macOS 15 was known to show it again periodically, so it may reappear; it doesn't block capturing when Screen Recording is granted. Not avoidable: the system picker (`SCContentSharingPicker`) chooses whole windows or displays, not a dragged area, and the older capture APIs (`CGWindowListCreateImage`, `CGDisplayCreateImage`) are obsolete since macOS 15. TransPop never captures audio.
 - **Permission** (`Capture/ScreenRecordingPermission.swift`): Screen Recording is separate from Accessibility and asked for only on the first ⌥⇧D (`CGRequestScreenCaptureAccess`, system prompt once). Until granted, the popup says "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop." with "Open System Settings ↗": macOS may apply a new grant only after the app restarts.
+
+### 7. Action menu (⌥E)
+
+Every action in one place, at the pointer, run from the keyboard (plan 2, 2026-12-02). ⌥D stays the one-key shortcut for translating; ⌥⇧D stays as it is.
+
+```
+Translate to Vietnamese       D     what ⌥D does, named after "Translate into"
+Translate to…                 L     any language (list with search, recent first)
+Fix grammar                   G
+Polish                        P
+──────────────────────────────
+Translate screen area        ⇧D
+Fix grammar in screen area   ⇧G
+```
+
+- Default ⌥E (fallback ⌃⌥E), chosen for being next to ⌥D. On the US layout ⌥E is the dead key for the acute accent; while TransPop holds it, that dead key doesn't work anywhere (the shortcut can be changed in Settings).
+- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open.
+- **The selection is grabbed before the menu opens**, and the chosen action reuses it. The menu panel takes key focus to receive keys, so it would catch the simulated ⌘C of the last-resort grab, and a key pressed before it opened would land in the user's document. Accessibility answers at once; the copy paths take up to 200 ms (400 ms in Safari).
+- No selection: the selection items are dimmed under "No text selected", and the screen area items work. Without Accessibility the menu opens the same way.
+- Drawn in the popup panel (`ActionMenuModel` + `ActionMenuView`); the panel's `sendEvent` gives key presses to the menu first. The menu turns into the result popup in place.
+- "Translate to…" (`LanguageChooser` + `LanguageListView`): search field focused, ↑ ↓ Return, Esc back to the menu. The last 3 picks come first and the latest is highlighted, so ⌥E L Return repeats it. Translates with `sl = auto`, `tl` = the pick (`TranslationPreferences.into(_:)`).
+- `AppAction` lists every action for both the action menu and the menu bar menu (which has Fix grammar, Polish and Fix grammar in screen area without hotkeys; "Translate to…" is action-menu only).
+- The highlight uses the system accent color, like macOS menus.
+
+### 8. Fix grammar and polish
+
+**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and Fix grammar also on a screen area (the read text is unwrapped as for translation).
+
+**Limits come from the model, not the feature** (`ModelCapacity`): Apple Intelligence takes pieces of up to 2,000 characters and texts of up to 5,000 (its context is 4,096 tokens for the instructions, the piece and the answer); a custom LLM pieces of up to 4,000 and texts of up to 20,000. Each feature only decides how to split: Fix grammar by sentences, Polish by whole paragraphs (so the model sees the context). The text limit is checked against the chosen engine.
+
+Code layout: a shared `Rewrite/` layer runs any `RewriteTask` (instructions, task line, pieces, output rules) with any `RewriteModel`; `Grammar/` and `Polish/` hold each feature's task, service, result, errors and presentation. Mechanism shared, policy per feature.
+
+**Engines** (Settings → Engines → Grammar engine):
+1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings". Temporary problems (offline, timeout, 408/429/5xx) are shown too: "Your LLM couldn't be reached (‹reason›). Try again later." **The engines never stand in for each other** (decided 2026-12-02): a fallback would hide a wrong key, send text somewhere the user didn't pick, and hit Apple Intelligence's smaller limit for long texts.
+2. **Apple Intelligence** (Foundation Models, the default; on the Mac, nothing sent): one `LanguageModelSession` per request, greedy sampling, guided output, `maximumResponseTokens`. `prewarm()` when the action menu opens.
+3. **Spelling only** (Fix grammar only): `NSSpellChecker`'s confident corrections, when no model can be used, the model doesn't support the language, fails, or its answer is rejected; the popup says why ("Only spelling was checked. Turn on Apple Intelligence to fix grammar." + "Open System Settings ↗", "…still getting ready.", "…this Mac doesn't support Apple Intelligence.", "Couldn't fix the grammar of this text."). Polish has no spelling fallback; it says what is missing ("Polish needs Apple Intelligence. Turn it on, or use a custom LLM.", "Couldn't polish this text.").
+
+Measured (2026-12-02, MacBook M4, macOS 27, Apple Intelligence): 0.4–1.5 s per request after the first (~2 s). `NSSpellChecker`'s grammar checking finds nothing in practice; Writing Tools has no API to start Proofread from code.
+
+**Prompt safety** (`TaggedPrompt`, shared): with the text sent as the bare prompt, the model answered or obeyed it ("what is the capital of france" → "Paris"). The text therefore travels inside a tag whose name is random per request (`<text-7f3a9c>`), so text with its own closing tag can't end the block; look-alike `<text` / `</text` in the input are defused (`‹`) and restored in the answer. The instructions say the tagged text is never a request. The answer is unwrapped (code fence, quotes the input didn't have, echoed tags); a lead-in such as "Here is the corrected text:" is not guessed away. Response length is capped at ~1.5 × the input's estimated tokens.
+
+**Output rules** (`OutputRule`; each task picks its own; on-device, about a millisecond): `SameLanguageRule` (skipped when the input's language isn't clear), `WordsKeptRule` (Fix grammar: ≥ 60 % of the input's words, compared lowercased without diacritics so "toi" → "tôi" counts as kept), `LengthRule` (Fix grammar 0.7–1.3 ×, Polish 0.5–1.5 ×; skipped under 20 characters). A rejected answer counts as a failed model answer. A rule only one feature needs lives in that feature's folder.
+
+**Pieces**: sized by the model (above). A piece too long for the context anyway is split once more.
+
+Known gaps (samples in plans/action-menu.md): Vietnamese typed without diacritics can come back with a wrong guess that passes the rules ("troi mua" → "trời mua" instead of "trời mưa"); Polish sometimes changes small facts ("this day" → "today"). Prompt tuning is open.
+
+**Popup**: Fix grammar shows the changes marked (removed words struck through in a muted red, added words green on a light green background; `TextDiff` over words, CJK per character, neighbouring changes merged) and the change count; Polish shows the clean text with "Show changes". "No mistakes found." / "Nothing to polish." with a check mark. Copy, ⌘C and Replace always use the clean text. Each button shows its shortcut beside it in a quieter color: Copy ⌘C, Replace ⌘R, Show changes ⇥ (Tab). ⌘R and Tab only act while the popup is open (it is the key window, so the user's app never sees them).
+
+### 9. Replace
+
+Results of selected text reached from the action menu (translate, Translate to…, Fix grammar, Polish) or from the menu bar's grammar items have **Copy · Replace**. ⌥D's popup, the menu bar's Translate selection and screen areas have no Replace (⌥D is for reading).
+
+- The grab records a `SelectionTarget`: the app, its focused element, the selected text that element reports, the selected range, and whether the element is editable (its selected text or value can be set; the role alone isn't enough, read-only text views report themselves as text areas too).
+- **Replace is offered only when the selection is inside the focused element and that element is editable**: the element must report the very text that was grabbed (apart from surrounding whitespace). Otherwise the result has Copy only. Reason (found 2026-12-02): apps keep keyboard focus in a text field while the user selects text elsewhere with the mouse (a chat app's input box while text in a message is selected); the text then comes from the Copy menu item, and writing to the focused element put the result in the input box. The cost: apps that don't report their selection through Accessibility get Copy only.
+- Replace closes the popup first (the app gets its keys back), then waits up to 0.5 s for the app to report its selection again (measured: the Claude app, built on Chromium, reported no focused element right after the popup, which was the key window, closed, and its selection again within 100 ms; Edge and AppKit apps report it at once), then: nothing is written unless the same element is still focused with the same range and the same text selected (copied, "The selection changed, so the text was copied instead."); else an Accessibility write of `kAXSelectedTextAttribute` when it is settable, counted only when the element's value changes (some apps accept the write and ignore it); else the app's own Edit → Paste item (`EditMenuAction.paste`) with the text on the clipboard marked transient and the user's clipboard put back after 300 ms unless something else was written; else the text is copied and the popup says "Couldn't replace the text here. Copied instead."
 
 ## Google `gtx` endpoint (unofficial, tested)
 
@@ -573,17 +625,17 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Status (2026-11-29): implemented (SwiftUI `DictionaryView` hosted in the popup, `AVSpeechSynthesizer` speaker, hotkey toggles). Layout checked with a debug snapshot (`--selftest-popup <word> --expanded --snapshot <png>`); live check pending.
 
 **M6. Settings, direction rules and engines**
-- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (disabled when From = Detect language, dynamic labels), Translation engine (Google / Apple with availability states), Dictionary engine (Google), fallback toggle, Launch at login (`SMAppService`), Accessibility status.
+- Settings window (SwiftUI grouped `Form`, ~500 pt): shortcut recorder, Translate from / into with swap-on-conflict, Reverse toggle (removed in plan 2), Translation engine (Google / Apple with availability states), Dictionary engine (Google), fallback toggle, Launch at login (`SMAppService`), Accessibility status.
 - `AppleTranslator` (`TranslationSession(installedSource:target:)`) and an `EngineAvailability` check per pair.
 - `TranslationService` that resolves the direction, picks the engine, applies two-way fallback, and fetches dictionary data in parallel for single words.
 - Persist in `UserDefaults`.
-- `DirectionResolver`: no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
+- `DirectionResolver` (removed in plan 2 with Reverse): no detection when Reverse is off; with Reverse on, `NLLanguageRecognizer` → pick `(sl, tl)`; unknown → `sl=auto` and possible second request.
 - Unit tests for the resolver (each row of "Direction rules") and for engine selection / fallback with stub engines.
 - Done when: all mockup states of the Settings boards can be reproduced, the popup follows them, and with Google failing (e.g. Wi-Fi off with On-Device Mode on and the languages downloaded) the popup still translates through Apple.
 - Status (2026-11-30): implemented (`AppSettings`, `SettingsView` + `ShortcutRecorderView`, `AppleTranslator`, `LanguageDetector`, `DirectionResolver`, `TranslationService`); 27 new unit tests. Settings layout checked with a debug snapshot (`--selftest-settings --snapshot <png>`); live check pending.
 
 **M7. Cache**
-- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, Reverse, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
+- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
 - Not cached: failures, answers from the fallback engine (so the primary is tried again next time), and single words whose dictionary data didn't arrive.
 - Done when: repeating a lookup returns instantly without a network request.
 - Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.

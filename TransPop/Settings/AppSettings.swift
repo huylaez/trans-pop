@@ -5,13 +5,18 @@ import Observation
 nonisolated struct TranslationPreferences: Hashable, Sendable {
     var source: SourceLanguage = .auto
     var target: Language = .vietnamese
-    var reverse = false
     var engine: TranslationEngineKind = .google
     var dictionaryEngine: DictionaryEngineKind = .google
     var fallbackEnabled = true
 
-    /// Reverse only applies when "Translate from" is a concrete language.
-    var isReverseActive: Bool { reverse && source != .auto }
+    /// The same settings translating into `language` from whatever the text is in
+    /// (the action menu's "Translate to…").
+    func into(_ language: Language) -> TranslationPreferences {
+        var preferences = self
+        preferences.source = .auto
+        preferences.target = language
+        return preferences
+    }
 
     /// Setting "Translate from": picking the target language swaps the two.
     mutating func setSource(_ newSource: SourceLanguage) {
@@ -43,24 +48,56 @@ final class AppSettings {
     /// The global hotkeys (persisted by `ShortcutStore`).
     var shortcuts: [HotKeyAction: Shortcut]
 
+    /// Which model fixes grammar and polishes.
+    var rewriteEngine: RewriteEngineKind {
+        didSet { defaults.set(rewriteEngine.rawValue, forKey: Key.rewriteEngine) }
+    }
+    /// The custom LLM's API URL and model (the key is in the Keychain, see `customLLM`).
+    var customLLMURL: String {
+        didSet { defaults.set(customLLMURL, forKey: Key.customLLMURL) }
+    }
+    var customLLMModel: String {
+        didSet { defaults.set(customLLMModel, forKey: Key.customLLMModel) }
+    }
+    @ObservationIgnored private let keychain: KeychainStore
+
+    /// The custom LLM's settings with its key, read from the Keychain each time.
+    var customLLM: CustomLLMConfiguration {
+        CustomLLMConfiguration(apiURL: customLLMURL, apiKey: keychain.read() ?? "", model: customLLMModel)
+    }
+
+    /// The custom LLM's API key (Keychain).
+    var customLLMKey: String {
+        get { keychain.read() ?? "" }
+        set { keychain.write(newValue) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     private enum Key {
         static let source = "translation.source"
         static let target = "translation.target"
-        static let reverse = "translation.reverse"
+        /// Removed with Reverse (plan 2); deleted from old installs at launch.
+        static let removedReverse = "translation.reverse"
         static let engine = "translation.engine"
         static let dictionaryEngine = "dictionary.engine"
         static let fallback = "translation.fallback"
+        static let rewriteEngine = "grammar.engine"
+        static let customLLMURL = "customLLM.url"
+        static let customLLMModel = "customLLM.model"
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
         self.defaults = defaults
+        self.keychain = keychain
+        rewriteEngine = defaults.string(forKey: Key.rewriteEngine).flatMap(RewriteEngineKind.init(rawValue:)) ?? .appleIntelligence
+        customLLMURL = defaults.string(forKey: Key.customLLMURL) ?? ""
+        customLLMModel = defaults.string(forKey: Key.customLLMModel) ?? ""
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }
         if preferences.source == .language(preferences.target) { preferences.source = .auto }
-        preferences.reverse = defaults.bool(forKey: Key.reverse)
+        defaults.removeObject(forKey: Key.removedReverse)
         if let engine = defaults.string(forKey: Key.engine).flatMap(TranslationEngineKind.init(rawValue:)) { preferences.engine = engine }
         if let dictionary = defaults.string(forKey: Key.dictionaryEngine).flatMap(DictionaryEngineKind.init(rawValue:)) {
             preferences.dictionaryEngine = dictionary
@@ -77,7 +114,6 @@ final class AppSettings {
 
     func setSource(_ source: SourceLanguage) { preferences.setSource(source) }
     func setTarget(_ target: Language) { preferences.setTarget(target) }
-    func setReverse(_ reverse: Bool) { preferences.reverse = reverse }
     func setFallbackEnabled(_ enabled: Bool) { preferences.fallbackEnabled = enabled }
     func setDictionaryEngine(_ engine: DictionaryEngineKind) { preferences.dictionaryEngine = engine }
 
@@ -96,7 +132,6 @@ final class AppSettings {
     private func save() {
         defaults.set(preferences.source.storageValue, forKey: Key.source)
         defaults.set(preferences.target.rawValue, forKey: Key.target)
-        defaults.set(preferences.reverse, forKey: Key.reverse)
         defaults.set(preferences.engine.rawValue, forKey: Key.engine)
         defaults.set(preferences.dictionaryEngine.rawValue, forKey: Key.dictionaryEngine)
         defaults.set(preferences.fallbackEnabled, forKey: Key.fallback)
