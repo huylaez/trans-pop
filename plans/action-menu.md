@@ -262,6 +262,8 @@ Fix grammar in screen area
 7. Update `DESIGN.md`, README, tests and mockups.
    Status (2026-12-02): done except the Settings screenshot. `DESIGN.md` has "7. Action menu", "8. Fix grammar and polish" and "9. Replace" with the decisions from this plan, plus the ⌥E line in the architecture diagram and the popup footer exception; README (features, usage, how it works, privacy) and the CLAUDE.md debug flags are updated; the canvas mockups were updated along the way. Left: retake `docs/images/settings.png` (still the 0.2 window) from a build with permissions granted, so it doesn't show "Not granted"; then the live checks of F3–F6, then mark this plan done.
 
+Shipped in 0.4 (2026-12-03). Checked live: ⌥E, Fix grammar, Polish and Replace in TextEdit, Edge and the Claude app. Not checked live at release: the custom LLM against a real service and a model on this Mac, and Replace in Notes, Mail, Safari and Chrome. The README Settings screenshot still shows the 0.2 window.
+
 ## Open questions
 
 - Default shortcut ⌥E (chosen for being next to ⌥D): on the US layout ⌥E is the dead key for the acute accent (⌥E then e types "é"). While TransPop holds the hotkey, that dead key stops working in every app, which matters to people who type accents this way; they can change the shortcut in Settings. Check other layouts.
