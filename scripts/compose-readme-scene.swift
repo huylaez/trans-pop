@@ -3,10 +3,11 @@
 //
 // Usage: swift scripts/compose-readme-scene.swift <popup.png> <output.png>
 //            [--title <window title>] [--text <body, \n for line breaks>] [--select <text to select>]
-//            [--width <window width in points>] [--compact] [--dark]
+//            [--width <window width in points>] [--compact] [--dark] [--selection <RRGGBB>]
 // --compact leaves out the title bar and tightens the margins, so the scene is just the text and
 // the popup (used for the grammar and polish images). --dark draws the scene in dark mode; give it
-// a popup snapshot taken with --dark too.
+// a popup snapshot taken with --dark too. --selection sets the selection color (the system's light
+// or dark selection blue by default); on a light color the selected text turns near-black.
 // Without options it draws docs/images/dictionary-scene.png's scene (the word "take" selected).
 // The popup snapshots come from a debug build:
 //   TransPop --selftest-popup take --expanded [--dark] --snapshot <popup.png>     (dictionary)
@@ -26,6 +27,12 @@ let body = (option("--text") ?? "Before you leave the station, take the second e
     .replacingOccurrences(of: "\\n", with: "\n")
 let selected = option("--select") ?? "take"
 let windowWidth = option("--width").flatMap { Double($0) }.map { CGFloat($0) } ?? 780
+let customSelection: NSColor? = option("--selection").flatMap { hex in
+    var value: UInt64 = 0
+    guard hex.count == 6, Scanner(string: hex).scanHexInt64(&value) else { return nil }
+    return NSColor(calibratedRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                   blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+}
 let compact = arguments.contains("--compact")
 let dark = arguments.contains("--dark")
 arguments.removeAll { $0 == "--compact" || $0 == "--dark" }
@@ -39,14 +46,20 @@ let outlineColor = dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black
 let separatorColor = dark ? NSColor.black.withAlphaComponent(0.6) : NSColor.black.withAlphaComponent(0.1)
 let textColor = dark ? NSColor(calibratedWhite: 0.88, alpha: 1) : NSColor(calibratedWhite: 0.16, alpha: 1)
 let titleColor = dark ? NSColor(calibratedWhite: 0.68, alpha: 1) : NSColor(calibratedWhite: 0.3, alpha: 1)
-let selectionColor = dark ? NSColor(calibratedRed: 0.25, green: 0.39, blue: 0.56, alpha: 1)
-                          : NSColor(calibratedRed: 0.70, green: 0.84, blue: 1, alpha: 1)
+let selectionColor = customSelection ?? (dark ? NSColor(calibratedRed: 0.25, green: 0.39, blue: 0.56, alpha: 1)
+                                              : NSColor(calibratedRed: 0.70, green: 0.84, blue: 1, alpha: 1))
+// Selected text: near-black on a light custom selection, else the normal text color.
+let selectedTextColor: NSColor = {
+    guard let rgb = customSelection?.usingColorSpace(.deviceRGB) else { return textColor }
+    let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+    return luminance > 0.5 ? NSColor(calibratedRed: 0.09, green: 0.094, blue: 0.12, alpha: 1) : textColor
+}()
 let popupColor = dark ? NSColor(calibratedWhite: 0.16, alpha: 1) : NSColor.white
 let shadowAlpha: CGFloat = dark ? 0.5 : 0.22
 
 guard arguments.count == 2, let popup = NSImage(contentsOfFile: arguments[0]),
       let popupRep = popup.representations.first else {
-    print("usage: swift compose-readme-scene.swift <popup.png> <output.png> [--title T] [--text BODY] [--select TEXT] [--width W] [--compact] [--dark]")
+    print("usage: swift compose-readme-scene.swift <popup.png> <output.png> [--title T] [--text BODY] [--select TEXT] [--width W] [--compact] [--dark] [--selection RRGGBB]")
     exit(1)
 }
 let outputPath = arguments[1]
@@ -98,6 +111,7 @@ layout.enumerateLineFragments(forGlyphRange: selectedGlyphs) { _, usedRect, _, l
     selectionRects.append(CGRect(x: rect.minX - 1, y: usedRect.minY, width: rect.width + 2, height: lineHeight + 2))
 }
 let selectionBounds = selectionRects.reduce(selectionRects[0]) { $0.union($1) }
+text.addAttribute(.foregroundColor, value: selectedTextColor, range: selectedRange)
 
 // Scene geometry in points (top-left origin; converted when drawing).
 let titleBar: CGFloat = compact ? 0 : 36
