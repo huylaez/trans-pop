@@ -28,6 +28,9 @@ xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/D
 # Release package (signed with the project's "TransPop Signing" certificate)
 scripts/make-dmg.sh
 
+# App icon: render scripts/app-icon.svg into the asset catalog (see DESIGN.md → "App icon")
+swift scripts/make-app-icon.swift
+
 # Install for daily use: the same signature as releases, so permissions carry over
 ditto build/DerivedData-dmg/Build/Products/Release/TransPop.app /Applications/TransPop.app
 ```

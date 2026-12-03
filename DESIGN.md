@@ -569,6 +569,16 @@ Decision (2026-12-01, replaces "releases are signed ad hoc"): published builds a
 - Migration: the first release signed this way (after 0.3, which was ad hoc) needs users to grant permissions one last time; its release notes say so.
 - The maintainer's daily install uses the same signed app (`build/DerivedData-dmg/.../TransPop.app`), so local updates keep permissions too. Debug builds use the developer's own Apple Development certificate (`Config/Signing.local.xcconfig`) and count as a different app.
 
+## App icon
+
+Decision (2026-12-03): the app icon is the same mark as the landing page logo, so the site and the app look like one product.
+
+- The mark: a selected "A" on a white block above an ink popup that answers in 文, on yellow. It says "translation" (two scripts) and keeps TransPop's idea (the popup right under the selection). Colors: yellow `#FFD84D`, ink `#17181F`, white.
+- Both characters are drawn strokes, not font glyphs: the system fonts aren't licensed for a logo, and outlines from a font would be someone else's work.
+- Source: `scripts/app-icon.svg`, a full-bleed square; macOS applies its own rounded mask and edge. `swift scripts/make-app-icon.swift` renders it into `TransPop/Assets.xcassets/AppIcon.appiconset` (all sizes plus `Contents.json`); commit the PNGs it writes.
+- The menu bar keeps its template SF Symbol; the app icon shows in Finder, the DMG, System Settings and notifications (the app has no Dock icon).
+- Change the mark on the landing branch and here together.
+
 ## Other
 
 - Launch at login: `SMAppService.mainApp.register()`.
