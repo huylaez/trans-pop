@@ -1,6 +1,6 @@
 # TransPop landing page
 
-This is the `landing` branch: an orphan branch (no shared history with `main`) that holds only the static landing page for TransPop, served by GitHub Pages. The app's code, docs and rules live on `main`.
+This is the `landing` branch: an orphan branch (no shared history with `main`) that holds only the static landing page for TransPop, served by Cloudflare (not GitHub Pages). The app's code, docs and rules live on `main`.
 
 ## Rules
 
