@@ -28,6 +28,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 
 - Facts (features, shortcuts, requirements, install steps, privacy) come from `main`'s README: `git show main:README.md`. Don't invent or promise features the app doesn't have.
 - Screenshots in `assets/images/` are copies of `main`'s `docs/images/`. To refresh one: `git show main:docs/images/<name>.png > assets/images/<name>.png`.
+- Each screenshot on the page has a `-dark.png` twin, shown in dark mode through `<picture>` with a `prefers-color-scheme: dark` source. Keep both in step, and their `width`/`height` attributes right.
 
 ## Preview
 
