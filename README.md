@@ -12,24 +12,21 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 <table>
   <tr>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/dictionary-scene.png" width="420" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
       <br><sub>Select text, press <b>⌥D</b>: the translation right under the selection, with a dictionary for single words</sub>
     </td>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/ocr-scene.png" width="420" alt="A paused video with a burned-in English subtitle; a box is dragged around the subtitle and the TransPop popup under it shows the Vietnamese translation">
       <br><sub>Text you can't select, press <b>⌥⇧D</b> and drag a box: the text is read on the Mac and translated under the box</sub>
     </td>
   </tr>
-</table>
-
-<table>
   <tr>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/grammar-scene.png" width="300" alt="A sentence with grammar mistakes is selected in an email; the TransPop popup under it shows the corrected sentence with the removed words struck through and the added words in green, a change count, and Copy and Replace buttons">
       <br><sub><b>⌥E</b> then <b>G</b>: fix grammar, changes marked</sub>
     </td>
-    <td valign="top" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/images/polish-scene.png" width="300" alt="An awkward sentence is selected in an email; the TransPop popup under it shows a polished version that reads naturally, with Copy, Replace and Show changes buttons">
       <br><sub><b>⌥E</b> then <b>P</b>: polish, so it reads naturally</sub>
     </td>
