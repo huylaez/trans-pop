@@ -52,9 +52,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        let image = NSImage(systemSymbolName: "character.bubble", accessibilityDescription: "TransPop")
-        image?.isTemplate = true
-        button.image = image
+        button.image = MenuBarIcon.make()
         button.toolTip = "TransPop"
     }
 

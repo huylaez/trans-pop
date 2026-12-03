@@ -260,7 +260,7 @@ Visual rules:
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
 | Footer | Version label | "Quit TransPop" button |
 
-**Menu bar menu** (icon: template SF Symbol such as `character.bubble`):
+**Menu bar menu** (icon: `MenuBarIcon`, see "App icon"):
 
 ```
 Translate selection       ⌥D
@@ -576,7 +576,9 @@ Decision (2026-12-03): the app icon is the same mark as the landing page logo, s
 - The mark: a selected "A" on a white block above an ink popup that answers in 文, on yellow. It says "translation" (two scripts) and keeps TransPop's idea (the popup right under the selection). Colors: yellow `#FFD84D`, ink `#17181F`, white.
 - Both characters are drawn strokes, not font glyphs: the system fonts aren't licensed for a logo, and outlines from a font would be someone else's work.
 - Source: `scripts/app-icon.svg`, a full-bleed square; macOS applies its own rounded mask and edge. `swift scripts/make-app-icon.swift` renders it into `TransPop/Assets.xcassets/AppIcon.appiconset` (all sizes plus `Contents.json`); commit the PNGs it writes.
-- The menu bar keeps its template SF Symbol; the app icon shows in Finder, the DMG, System Settings and notifications (the app has no Dock icon).
+- The app icon shows in Finder, the DMG, System Settings and notifications (the app has no Dock icon).
+- Menu bar icon: the same mark in one color, drawn in code (`TransPop/App/MenuBarIcon.swift`) as a template image, so macOS tints it for light, dark and highlighted menu bars and it is sharp at every scale. The "A" above, the popup below with 文 cut out of it (a clear blend mode, so the menu bar shows through). 18 × 16 pt, as tall as the old `character.bubble` symbol: the popup's pointer reaches up between the A's legs instead of adding height. Strokes 1 pt (A) and 0.95 pt (文).
+- Known limitation: on a 1x (non-Retina) display, 文 is about 9 pixels tall and blurs into the popup; the A and the popup still read. Retina displays show both characters clearly.
 - Change the mark on the landing branch and here together.
 
 ## Other
