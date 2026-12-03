@@ -31,9 +31,15 @@ struct MenuBarIconTests {
     @Test func drawsTheLetterAndASolidPopup() {
         let rep = render()
         #expect(alpha(rep, 17, 3) > 0.5) // top of the A
-        #expect(alpha(rep, 6, 28) > 0.9) // popup body, beside 文
-        #expect(alpha(rep, 17, 14) > 0.5) // popup pointer, between the A's legs
-        #expect(alpha(rep, 13, 14) < 0.2) // clear between the pointer and the A's left leg
+        #expect(alpha(rep, 8, 25) > 0.9) // popup body, beside 文
+        #expect(alpha(rep, 17, 16) > 0.5) // popup pointer
+    }
+
+    @Test func keepsAGapBetweenTheLetterAndThePopup() {
+        let rep = render()
+        for x in [13, 18, 22] {
+            #expect(alpha(rep, x, 13) < 0.2) // the row under the A's feet
+        }
     }
 
     @Test func cutsTheCharacterOutOfThePopup() {

@@ -1,10 +1,9 @@
 import AppKit
 
 /// The menu bar icon: the app icon's mark in one color. A selected "A" above the popup,
-/// with 文 cut out of the popup; the popup's pointer reaches up between the A's legs, which
-/// keeps the icon 16 pt tall, like the system's menu bar icons. Drawn in code as a template
-/// image, so it is sharp at every scale and macOS tints it for light, dark and highlighted
-/// menu bars.
+/// with 文 cut out of the popup and a 1 pt gap between them. 16 pt tall, like the system's
+/// menu bar icons. Drawn in code as a template image, so it is sharp at every scale and
+/// macOS tints it for light, dark and highlighted menu bars.
 /// See DESIGN.md → "App icon".
 enum MenuBarIcon {
     /// Point size of the icon in the menu bar.
@@ -34,18 +33,19 @@ enum MenuBarIcon {
 
     private static func letterA() -> NSBezierPath {
         let path = NSBezierPath()
-        path.move(to: NSPoint(x: 12.9, y: 13.4))
+        path.move(to: NSPoint(x: 13.5, y: 11.9))
         path.line(to: NSPoint(x: 18, y: 1.2))
-        path.line(to: NSPoint(x: 23.1, y: 13.4))
-        path.move(to: NSPoint(x: 14.8, y: 9.2))
-        path.line(to: NSPoint(x: 21.2, y: 9.2))
+        path.line(to: NSPoint(x: 22.5, y: 11.9))
+        path.move(to: NSPoint(x: 15.2, y: 8.2))
+        path.line(to: NSPoint(x: 20.8, y: 8.2))
         return path
     }
 
-    /// The popup's body and pointer as one outline, so no seam shows between them.
+    /// The popup's body and pointer as one outline, so no seam shows between them. The tip is
+    /// 2 units (1 pt) below the A's feet (11.9, plus half the 2-unit stroke).
     private static func popup() -> NSBezierPath {
-        let left: CGFloat = 3, right: CGFloat = 33, top: CGFloat = 16.4, bottom: CGFloat = 32
-        let radius: CGFloat = 5.5, pointerTip = NSPoint(x: 18, y: 12.4), pointerHalfWidth: CGFloat = 4.2
+        let left: CGFloat = 5, right: CGFloat = 31, top: CGFloat = 17.3, bottom: CGFloat = 32
+        let radius: CGFloat = 5, pointerTip = NSPoint(x: 18, y: 14.9), pointerHalfWidth: CGFloat = 3.6
         let path = NSBezierPath()
         path.move(to: NSPoint(x: left, y: top + radius))
         path.appendArc(from: NSPoint(x: left, y: top), to: NSPoint(x: left + radius, y: top), radius: radius)
@@ -59,11 +59,12 @@ enum MenuBarIcon {
         return path
     }
 
-    /// 文, the same drawing as in `scripts/app-icon.svg` (1024 grid), scaled into the popup.
+    /// 文, the same drawing as in `scripts/app-icon.svg` (1024 grid), scaled into the popup
+    /// and centered in its body.
     private static func wen() -> NSBezierPath {
         let scale: CGFloat = 9.6 / 174
         func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
-            NSPoint(x: 18 + (x - 512) * scale, y: 24.4 + (y - 690) * scale)
+            NSPoint(x: 18 + (x - 512) * scale, y: 24.65 + (y - 690) * scale)
         }
         let path = NSBezierPath()
         path.move(to: p(506, 603))
