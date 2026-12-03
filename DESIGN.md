@@ -260,7 +260,7 @@ Visual rules:
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
 | Footer | Version label | "Quit TransPop" button |
 
-**Menu bar menu** (icon: template SF Symbol such as `character.bubble`):
+**Menu bar menu** (icon: `MenuBarIcon`, see "App icon"):
 
 ```
 Translate selection       ⌥D
@@ -568,6 +568,18 @@ Decision (2026-12-01, replaces "releases are signed ad hoc"): published builds a
 - Verified (2026-12-01, macOS 27): Accessibility granted to one signed build (CDHash `5261c2…`) still applied after installing a different build (`f83cbb…`, changed code) over it; ⌥D worked and Settings showed Granted without touching System Settings.
 - Migration: the first release signed this way (after 0.3, which was ad hoc) needs users to grant permissions one last time; its release notes say so.
 - The maintainer's daily install uses the same signed app (`build/DerivedData-dmg/.../TransPop.app`), so local updates keep permissions too. Debug builds use the developer's own Apple Development certificate (`Config/Signing.local.xcconfig`) and count as a different app.
+
+## App icon
+
+Decision (2026-12-03): the app icon is the same mark as the landing page logo, so the site and the app look like one product.
+
+- The mark: a selected "A" on a white block above an ink popup that answers in 文, on yellow. It says "translation" (two scripts) and keeps TransPop's idea (the popup right under the selection). Colors: yellow `#FFD84D`, ink `#17181F`, white.
+- Both characters are drawn strokes, not font glyphs: the system fonts aren't licensed for a logo, and outlines from a font would be someone else's work.
+- Source: `scripts/app-icon.svg`, a full-bleed square; macOS applies its own rounded mask and edge. `swift scripts/make-app-icon.swift` renders it into `TransPop/Assets.xcassets/AppIcon.appiconset` (all sizes plus `Contents.json`); commit the PNGs it writes.
+- The app icon shows in Finder, the DMG, System Settings and notifications (the app has no Dock icon).
+- Menu bar icon: the same mark in one color, drawn in code (`TransPop/App/MenuBarIcon.swift`) as a template image, so macOS tints it for light, dark and highlighted menu bars and it is sharp at every scale. The "A" above, the popup below with 文 cut out of it (a clear blend mode, so the menu bar shows through). 18 × 16 pt, as tall as the old `character.bubble` symbol, with a 1 pt gap between the A and the popup's pointer (tried without one: the popup looked stuck to the A). To fit, the menu bar version has a slightly smaller A and a tighter popup than the app icon; 文 keeps its size. Strokes 1 pt (A) and 0.95 pt (文).
+- Known limitation: on a 1x (non-Retina) display, 文 is about 9 pixels tall and blurs into the popup; the A and the popup still read. Retina displays show both characters clearly.
+- Change the mark on the landing branch and here together.
 
 ## Other
 

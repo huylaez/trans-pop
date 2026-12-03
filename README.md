@@ -39,7 +39,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
 2. Open TransPop from Applications. The app is signed with the project's own certificate (no Apple developer account) and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
-3. Click the speech-bubble icon in the menu bar → **Grant Accessibility access…** (on macOS 27: **Grant Device Control and Data Access…**) and enable TransPop.
+3. Click the TransPop icon in the menu bar (an A above a popup) → **Grant Accessibility access…** (on macOS 27: **Grant Device Control and Data Access…**) and enable TransPop.
 4. Select text anywhere and press **⌥D**.
 
 ## Requirements
@@ -57,7 +57,7 @@ cd trans-pop
 open TransPop.xcodeproj
 ```
 
-Run the **TransPop** scheme. The app has no Dock icon; look for the speech-bubble icon in the menu bar.
+Run the **TransPop** scheme. The app has no Dock icon; look for the TransPop icon (an A above a popup) in the menu bar.
 
 From the command line:
 
