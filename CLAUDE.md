@@ -13,7 +13,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 ## Design
 
 - Three colors: yellow `#FFD84D`, ink `#17181F` and white, plus grays mixed from them (`--muted`, `--surface`, `--border` in `style.css`). No other hues. The app itself keeps macOS system colors; the yellow lives in the logo and on this page.
-- Light and dark follow the system (`prefers-color-scheme`). The headline's "your language" is ink on a yellow selection block in light mode, yellow text in dark mode.
+- Light and dark follow the system (`prefers-color-scheme`) unless the visitor picks Light or Dark in the header switch (`setUpTheme()` in `main.js`; saved in `localStorage` as `theme`, Auto saves nothing). A forced choice sets `data-theme` on `<html>` (an inline script in `<head>` does it before paint), so `style.css` repeats the dark values in `:root[data-theme="dark"]` and in the `prefers-color-scheme: dark` block: change both together. The headline's "your language" is ink on a yellow selection block in light mode, yellow text in dark mode.
 - Yellow means "selected text" and "the main action": the demo's selection, the Download button, highlighted menu rows. The demo keeps the yellow selection on purpose, although the app uses the system's selection color.
 - `assets/logo.svg` (also `favicon.svg`) is the logo: a white selected word above an ink popup on a yellow rounded square. `assets/apple-touch-icon.png` is the same logo on a square, rendered at 180 px.
 - Responsive breakpoints: 900 px (tablet) and 600 px (phone). On phones the headline keeps "Press ⌥ D." on one line.
@@ -27,8 +27,8 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 ## Content
 
 - Facts (features, shortcuts, requirements, install steps, privacy) come from `main`'s README: `git show main:README.md`. Don't invent or promise features the app doesn't have.
-- Screenshots in `assets/images/` are copies of `main`'s `docs/images/`. To refresh one: `git show main:docs/images/<name>.png > assets/images/<name>.png`.
-- Each screenshot on the page has a `-dark.png` twin, shown in dark mode through `<picture>` with a `prefers-color-scheme: dark` source. Keep both in step, and their `width`/`height` attributes right.
+- Screenshots in `assets/images/` come from `main`'s screenshot pipeline (`scripts/compose-readme-scene.swift`, `scripts/compose-ocr-scene.swift`, with `--dark` for the dark versions). The dictionary and grammar scenes are rendered with `--selection FFD84D` so the selection matches the page's yellow; the others are copies of `main`'s `docs/images/` (`git show main:docs/images/<name>.png > assets/images/<name>.png`).
+- Each screenshot on the page has a `-dark.png` twin in a `<picture>` source with `class="dark-source"` (the theme switch rewrites its `media`). Keep both in step, and their `width`/`height` attributes right.
 
 ## Preview
 

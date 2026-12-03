@@ -403,7 +403,8 @@ function setUpDemo() {
 
   // Clicking outside the popup closes it, as in the app.
   document.addEventListener("mousedown", (event) => {
-    if (shown && !popup.contains(event.target) && !chip.contains(event.target) && !event.target.closest(".langs")) close();
+    const target = event.target instanceof Element ? event.target : null;
+    if (shown && !(target && (popup.contains(target) || chip.contains(target) || target.closest(".langs")))) close();
   });
 
   for (const button of langButtons) {
@@ -439,6 +440,48 @@ function setUpDemo() {
 
 function escapeHTML(text) {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+// ---------------------------------------------------------------------------
+// Appearance: Light, Auto (follow the system) or Dark
+// ---------------------------------------------------------------------------
+
+function setUpTheme() {
+  const root = document.documentElement;
+  const group = document.querySelector(".theme");
+  if (!group) return;
+  const buttons = [...group.querySelectorAll("[data-choice]")];
+  const sources = [...document.querySelectorAll("source.dark-source")];
+  const themeColor = [...document.querySelectorAll('meta[name="theme-color"]')];
+  const SYSTEM_DARK = "(prefers-color-scheme: dark)";
+
+  function apply(choice) {
+    if (choice === "light" || choice === "dark") root.dataset.theme = choice;
+    else delete root.dataset.theme;
+    // Dark screenshots: follow the choice, or the system in Auto.
+    const media = choice === "dark" ? "all" : choice === "light" ? "not all" : SYSTEM_DARK;
+    for (const source of sources) source.media = media;
+    // The browser's own bars.
+    themeColor[0]?.setAttribute("media", choice === "auto" ? "(prefers-color-scheme: light)" : choice === "light" ? "all" : "not all");
+    themeColor[1]?.setAttribute("media", choice === "auto" ? SYSTEM_DARK : choice === "dark" ? "all" : "not all");
+    for (const button of buttons) button.setAttribute("aria-checked", String(button.dataset.choice === choice));
+  }
+
+  let saved = "auto";
+  try { saved = localStorage.getItem("theme") || "auto"; } catch {}
+  apply(saved);
+  group.hidden = false;
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const choice = button.dataset.choice;
+      try {
+        if (choice === "auto") localStorage.removeItem("theme");
+        else localStorage.setItem("theme", choice);
+      } catch {}
+      apply(choice);
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -482,6 +525,7 @@ async function showStars() {
   }
 }
 
+setUpTheme();
 setUpDemo();
 showRelease();
 showStars();

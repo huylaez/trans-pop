@@ -14,11 +14,25 @@
   --shadow: rgba(23, 24, 31, 0.16);
   --radius: 16px;
   --max-width: 1040px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
+/* Dark mode: chosen with the switch (data-theme="dark"), or the system's in Auto.
+   The two blocks below must stay the same. */
+:root[data-theme="dark"] {
+  --bg: #17181F;
+  --fg: #FFFFFF;
+  --muted: #A3A4AD;
+  --surface: #212229;
+  --border: #33343D;
+  --win: #212229;
+  --winbar: #2A2B33;
+  --pop: #2A2B33;
+  --shadow: rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #17181F;
     --fg: #FFFFFF;
     --muted: #A3A4AD;
@@ -28,6 +42,7 @@
     --winbar: #2A2B33;
     --pop: #2A2B33;
     --shadow: rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
   }
 }
 
@@ -107,8 +122,9 @@ kbd {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+:root[data-theme="dark"] .hero h1 .y { padding: 0; background: none; color: var(--yellow); }
 @media (prefers-color-scheme: dark) {
-  .hero h1 .y { padding: 0; background: none; color: var(--yellow); }
+  :root:not([data-theme="light"]) .hero h1 .y { padding: 0; background: none; color: var(--yellow); }
 }
 .lead { max-width: 700px; margin: 0 auto 28px; color: var(--muted); font-size: 21px; line-height: 1.45; }
 .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
@@ -127,6 +143,7 @@ kbd {
 
 .win {
   position: relative;
+  container-type: inline-size;
   min-height: 300px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -137,8 +154,8 @@ kbd {
 }
 .bar { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; background: var(--winbar); }
 .bar i { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--border); }
-.bar .title { position: absolute; left: 0; right: 0; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; pointer-events: none; }
-.langs { position: relative; display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 12px; }
+.bar .title { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.langs { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .langs button { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: pointer; }
 .langs button:hover { color: var(--fg); }
 .langs button[aria-pressed="true"] { border-color: var(--fg); background: var(--fg); color: var(--bg); font-weight: 600; }
@@ -252,6 +269,20 @@ kbd {
 .foot a { text-decoration: none; }
 .foot a:hover { text-decoration: underline; }
 
+/* A narrow demo window: the language buttons get a row of their own. */
+@container (max-width: 640px) {
+  .bar { flex-wrap: wrap; row-gap: 10px; height: auto; padding: 10px 12px; }
+  .bar .title { text-align: right; }
+  .langs { order: 2; width: 100%; padding-bottom: 2px; overflow-x: auto; }
+}
+
+/* Appearance switch */
+.theme { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 999px; }
+.theme button { display: grid; place-items: center; width: 28px; height: 24px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.theme button:hover { color: var(--fg); }
+.theme button[aria-checked="true"] { background: var(--fg); color: var(--bg); }
+.theme svg { width: 15px; height: 15px; }
+
 /* Tablet */
 @media (max-width: 900px) {
   .hero h1 { font-size: 46px; }
@@ -263,15 +294,13 @@ kbd {
 /* Phone */
 @media (max-width: 600px) {
   .container { padding: 0 18px; }
+  .links { gap: 10px; }
   .links .text-link { display: none; }
   .hero { padding-top: 40px; }
   .hero h1 { font-size: 36px; }
   .lead { font-size: 17px; }
   .cta .btn { width: 100%; }
   .hint { font-size: 13px; text-align: left; }
-  .bar { flex-wrap: wrap; row-gap: 10px; height: auto; padding: 10px 12px; }
-  .bar .title { position: static; order: 1; flex: 1; text-align: right; }
-  .langs { order: 2; width: 100%; margin: 0; padding-bottom: 2px; overflow-x: auto; }
   .demo-text { padding: 18px; font-size: 17px; }
   .win { min-height: 0; }
   .popup { right: 12px; width: auto; max-width: none; }
