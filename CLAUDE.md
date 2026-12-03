@@ -35,7 +35,7 @@ swift scripts/make-app-icon.swift
 ditto build/DerivedData-dmg/Build/Products/Release/TransPop.app /Applications/TransPop.app
 ```
 
-Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`, `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>`, `--selftest-ocr <image>`, `--selftest-area x,y,w,h`, `--selftest-grammar "<text>"` / `--selftest-polish "<text>"` (and `--selftest-grammar-samples` / `--selftest-polish-samples`), `--selftest-popup-grammar <case> [--replace] [--dark] --snapshot <png>`, `--selftest-action-menu [--no-selection | --languages] [--dark] --snapshot <png>`.
+Debug-only checks without selecting text: `--selftest-service "<text>"`, `--selftest-popup <word> [--expanded] [--dark] --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-popup-permission --snapshot <png>`, `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>`, `--selftest-ocr <image>`, `--selftest-area x,y,w,h`, `--selftest-grammar "<text>"` / `--selftest-polish "<text>"` (and `--selftest-grammar-samples` / `--selftest-polish-samples`), `--selftest-popup-grammar <case> [--replace] [--dark] --snapshot <png>`, `--selftest-action-menu [--no-selection | --languages] [--dark] --snapshot <png>`.
 
 ## Rules
 
