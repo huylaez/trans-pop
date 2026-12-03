@@ -42,8 +42,9 @@ Then open http://localhost:8000.
 
 ## Hosting
 
-A Cloudflare Worker named `transpop` serves the branch as static files, with no Worker script. Cloudflare's Git integration (Workers Builds) deploys every push to `landing`; builds for other branches are off.
+The site is at https://transpop.highlit.workers.dev/: a Cloudflare Worker named `transpop` serves the branch as static files, with no Worker script. Cloudflare's Git integration (Workers Builds) deploys every push to `landing`; builds for other branches are off.
 
 - `wrangler.jsonc`: the Worker's name and `assets.directory` (the repository root). The name must match the Worker's name in the Cloudflare dashboard.
 - `.assetsignore`: files that are in the repository but not part of the site (this file, `CLAUDE.md`, the config). A new file that shouldn't be served goes here.
 - Build command: empty. Deploy command: `npx wrangler deploy`.
+- `index.html` names the site URL in `og:url`, `og:image` (share previews need an absolute URL) and the canonical link: change all three if the address changes, for example to a custom domain.
