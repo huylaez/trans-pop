@@ -156,6 +156,8 @@ const WORDS = {
 // ---------------------------------------------------------------------------
 
 const PHONE_WIDTH = 600;
+// The word the demo shows translated when the page opens (one of WORDS).
+const INTRO_WORD = "harbour";
 
 function setUpDemo() {
   const stage = document.getElementById("demo");
@@ -170,7 +172,6 @@ function setUpDemo() {
   let pending = null; // what is selected but not translated yet
   let shown = null; // what the popup shows: { kind: "word", key, span } or { kind: "sentences", indexes }
   let expanded = false;
-  let touched = false; // the visitor did something: stop the opening animation
 
   // Wrap every sentence and word in spans, so a selection can be mapped to them.
   textEl.textContent = "";
@@ -344,7 +345,6 @@ function setUpDemo() {
     if (!textEl.contains(range.startContainer) || !textEl.contains(range.endContainer)) return;
     const target = resolve(range);
     if (target) {
-      touched = true;
       showChip(target);
     }
   });
@@ -353,7 +353,6 @@ function setUpDemo() {
   textEl.addEventListener("click", (event) => {
     const span = event.target.closest(".w");
     if (!span || !window.getSelection().isCollapsed) return;
-    touched = true;
     const range = document.createRange();
     range.selectNodeContents(span);
     const sel = window.getSelection();
@@ -383,7 +382,6 @@ function setUpDemo() {
   popup.addEventListener("click", (event) => {
     const button = event.target.closest("[data-act]");
     if (!button) return;
-    touched = true;
     if (button.dataset.act === "toggle") {
       expanded = !expanded;
       render();
@@ -409,7 +407,6 @@ function setUpDemo() {
 
   for (const button of langButtons) {
     button.addEventListener("click", () => {
-      touched = true;
       lang = button.dataset.lang;
       langButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
       render();
@@ -421,21 +418,12 @@ function setUpDemo() {
     if (shown) render();
   });
 
-  // Show what it does once: select "take" and open the popup.
-  const intro = () => {
-    if (touched || shown || !window.getSelection().isCollapsed) return;
-    const take = wordSpans.find((span) => span.dataset.k === "take");
-    translate({ kind: "word", key: "take", span: take });
-    if (window.innerWidth > PHONE_WIDTH) {
-      setTimeout(() => {
-        if (shown && shown.key === "take" && !expanded) {
-          expanded = true;
-          render();
-        }
-      }, 900);
-    }
-  };
-  setTimeout(intro, 900);
+  // The page opens with INTRO_WORD already selected and translated, so the
+  // first thing a visitor sees is the popup.
+  const introSpan = wordSpans.find((span) => span.dataset.k === INTRO_WORD);
+  if (introSpan) translate({ kind: "word", key: INTRO_WORD, span: introSpan });
+  // Fonts or a late layout change can move the word: place the popup again.
+  window.addEventListener("load", () => shown && render(), { once: true });
 }
 
 function escapeHTML(text) {
