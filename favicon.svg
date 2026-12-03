@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="100 100 824 824">
+  <!-- TransPop logo: a selected word and the popup right under it. Yellow, ink and white only. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#FFD84D"/>
+  <rect x="382" y="226" width="260" height="84" rx="26" fill="#FFFFFF"/>
+  <path d="M232 470 a90 90 0 0 1 90 -90 H442 L512 316 L582 380 H702 a90 90 0 0 1 90 90 V708 a90 90 0 0 1 -90 90 H322 a90 90 0 0 1 -90 -90 Z" fill="#17181F"/>
+  <rect x="322" y="510" width="380" height="76" rx="38" fill="#FFD84D"/>
+  <rect x="322" y="626" width="240" height="76" rx="38" fill="#FFFFFF"/>
+</svg>

@@ -4,123 +4,155 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TransPop: translate any text on your Mac with ⌥D</title>
-  <meta name="description" content="A small macOS menu bar app: select text in any app, press ⌥D, and the translation pops up right under it. Dictionary, screen text, grammar fixing and polish.">
+  <meta name="description" content="A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus grammar fixes, polish, and more.">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17181F" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="TransPop">
-  <meta property="og:description" content="Select text in any app, press ⌥D, and the translation pops up right under it.">
+  <meta property="og:description" content="Select text. Press ⌥D. Read it in your language.">
   <meta property="og:image" content="assets/images/dictionary-scene.png">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="main.js" defer></script>
 </head>
 <body>
-  <!-- Skeleton: structure and copy only. The visual design is not decided yet. -->
-
-  <header class="site-header">
+  <header class="top">
     <div class="container">
-      <a class="brand" href="#">TransPop</a>
-      <nav>
-        <a href="#features">Features</a>
-        <a href="#install">Install</a>
-        <a href="https://github.com/huylaez/trans-pop">GitHub</a>
+      <nav class="nav">
+        <a class="brand" href="#"><img src="assets/logo.svg" width="30" height="30" alt="">TransPop</a>
+        <div class="links">
+          <a class="text-link" href="#features">Features</a>
+          <a class="text-link" href="#install">Install</a>
+          <a class="text-link" href="https://github.com/huylaez/trans-pop">GitHub</a>
+          <a class="star" href="https://github.com/huylaez/trans-pop" aria-label="Star TransPop on GitHub"><span>☆ Star</span><span class="star-count" hidden></span></a>
+        </div>
       </nav>
+
+      <section class="hero">
+        <h1>Select text. <span class="nowrap">Press <kbd>⌥</kbd> <kbd>D</kbd>.</span><br>Read it in <span class="y">your language</span>.</h1>
+        <p class="lead">A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus grammar fixes, polish, and more.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">⬇ Download for Mac</a>
+          <a class="btn" href="https://github.com/huylaez/trans-pop">☆ Star on GitHub</a>
+        </div>
+        <p class="meta"><span class="release-version">Latest release</span> · macOS 26 or later · Apple silicon and Intel · Free, open source</p>
+
+        <div class="stage" id="demo">
+          <p class="hint"><span class="dot"></span><span class="hint-desktop">Try it: select a word or a sentence, then press <kbd>⌥</kbd> <kbd>D</kbd></span><span class="hint-touch">Try it: tap a word, then tap Translate</span></p>
+          <div class="win">
+            <div class="bar">
+              <i></i><i></i><i></i>
+              <span class="title">Directions.txt</span>
+              <div class="langs" role="group" aria-label="Translate into">
+                <span class="langs-label">Into</span>
+                <button type="button" data-lang="vi" aria-pressed="true">Tiếng Việt</button>
+                <button type="button" data-lang="es" aria-pressed="false">Español</button>
+                <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+                <button type="button" data-lang="fr" aria-pressed="false">Français</button>
+              </div>
+            </div>
+            <p class="demo-text">Before you leave the station, take the second exit and follow the signs to the old harbour. The walk is short, and the view from the pier is worth it.</p>
+            <button type="button" class="demo-chip" hidden><span class="chip-keys"><kbd>⌥</kbd><kbd>D</kbd></span>Translate</button>
+            <div class="popup" role="dialog" aria-label="Translation" hidden></div>
+          </div>
+          <p class="shortcut-note">⌥D, ⌥⇧D and ⌥E are the default shortcuts. Change them anytime in Settings.</p>
+        </div>
+      </section>
     </div>
   </header>
 
   <main>
-    <section class="hero">
+    <section class="section" id="features">
       <div class="container">
-        <h1>Select text. Press <kbd>⌥D</kbd>. Read it in your language.</h1>
-        <p class="lead">A small macOS menu bar app that shows the translation right under the text you selected, in any app.</p>
-        <div class="cta">
-          <a class="button primary download-link" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">Download for Mac</a>
-          <a class="button" href="https://github.com/huylaez/trans-pop">View on GitHub</a>
+        <h2>One shortcut for every kind of text</h2>
+        <p class="sub">Selected text, text in images and videos, and your own writing.</p>
+
+        <div class="frow">
+          <div class="visual"><img src="assets/images/ocr-scene.png" width="1720" height="888" loading="lazy" alt="A box dragged around a video subtitle, with the translation right under the box"></div>
+          <div>
+            <h3><span class="keys"><kbd>⌥</kbd><kbd>⇧</kbd><kbd>D</kbd></span>Text you can't select</h3>
+            <p>Images, videos, scanned PDFs: drag a box around the text. It's read on your Mac, then translated right under the box.</p>
+          </div>
         </div>
-        <p class="meta">
-          <span class="release-version">Latest release</span> ·
-          macOS 26 or later · Apple silicon and Intel · Free and open source
-        </p>
-        <figure class="hero-shot">
-          <img src="assets/images/dictionary-scene.png" width="840" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation with the dictionary expanded">
-        </figure>
-      </div>
-    </section>
 
-    <section id="features" class="features">
-      <div class="container">
-        <h2>What it does</h2>
-
-        <article class="feature">
-          <img src="assets/images/dictionary-scene.png" alt="Translation popup under a selected word, with the dictionary expanded">
-          <div>
-            <h3>Translate the selection: <kbd>⌥D</kbd></h3>
-            <p>The translation appears right under the selection, with a Copy button. For a single word, open the dictionary: phonetics, pronunciation, other translations and definitions.</p>
+        <div class="frow flip">
+          <div class="visual menu-visual" aria-hidden="true">
+            <div class="menu">
+              <div class="item on"><span>Translate</span><kbd>D</kbd></div>
+              <div class="item"><span>Translate to…</span><kbd>L</kbd></div>
+              <div class="item"><span>Fix grammar</span><kbd>G</kbd></div>
+              <div class="item"><span>Polish</span><kbd>P</kbd></div>
+              <div class="sep"></div>
+              <div class="group">Screen area</div>
+              <div class="item"><span>Translate</span><kbd>⇧D</kbd></div>
+              <div class="item"><span>Fix grammar</span><kbd>⇧G</kbd></div>
+            </div>
           </div>
-        </article>
-
-        <article class="feature">
-          <img src="assets/images/ocr-scene.png" alt="A box dragged around a video subtitle, with the translation under it">
           <div>
-            <h3>Text you can't select: <kbd>⌥⇧D</kbd></h3>
-            <p>Images, videos, scanned PDFs: drag a box around the text. It is read on your Mac with Vision, then translated.</p>
+            <h3><span class="keys"><kbd>⌥</kbd><kbd>E</kbd></span>Every action in one menu</h3>
+            <p>The action menu opens at the pointer: translate, translate into another language, fix grammar, polish, and their screen area versions. One letter runs each. New actions show up here as TransPop grows.</p>
           </div>
-        </article>
+        </div>
 
-        <article class="feature">
-          <img src="assets/images/grammar-scene.png" alt="A corrected sentence with removed words struck through and added words in green">
+        <div class="frow">
+          <div class="visual"><img src="assets/images/grammar-scene.png" width="896" height="444" loading="lazy" alt="A corrected sentence with removed words struck through and added words marked, with Copy and Replace buttons"></div>
           <div>
-            <h3>Fix grammar: <kbd>⌥E</kbd> then <kbd>G</kbd></h3>
-            <p>Every change is marked. Replace puts the result in place of your selection.</p>
+            <h3>Fix grammar and polish</h3>
+            <p>Every change is marked, and Replace puts the result in place of your selection. Runs on your Mac with Apple Intelligence, or with your own LLM service.</p>
           </div>
-        </article>
+        </div>
 
-        <article class="feature">
-          <img src="assets/images/polish-scene.png" alt="An awkward sentence rewritten so it reads naturally">
-          <div>
-            <h3>Polish: <kbd>⌥E</kbd> then <kbd>P</kbd></h3>
-            <p>Rewrites your text so it reads naturally. Runs on your Mac with Apple Intelligence, or with your own LLM service.</p>
-          </div>
-        </article>
-
-        <ul class="feature-list">
-          <li>33 languages, or detect the language automatically</li>
-          <li>Two engines, Google and Apple, with automatic fallback</li>
-          <li>Apple Intelligence on the Mac by default; nothing is sent</li>
-          <li>Apple frameworks only, no third-party code</li>
+        <ul class="grid4">
+          <li><span class="ic"></span><b>33 languages</b>Or detect the language automatically.</li>
+          <li><span class="ic"></span><b>Two engines</b>Google and Apple, with automatic fallback.</li>
+          <li><span class="ic"></span><b>Private by default</b>Grammar and screen text stay on your Mac.</li>
+          <li><span class="ic"></span><b>Tiny and native</b>Apple frameworks only, no third-party code.</li>
         </ul>
       </div>
     </section>
 
-    <section id="install" class="install">
+    <section class="section install" id="install">
       <div class="container">
-        <h2>Install</h2>
-        <ol>
-          <li>Open <code>TransPop.dmg</code> and drag <strong>TransPop</strong> onto <strong>Applications</strong>.</li>
-          <li>Open TransPop. The first time, macOS blocks it because it isn't notarized: go to System Settings → Privacy &amp; Security and click <strong>Open Anyway</strong>.</li>
-          <li>Click the speech-bubble icon in the menu bar → <strong>Grant Accessibility access…</strong> and enable TransPop.</li>
-          <li>Select text anywhere and press <kbd>⌥D</kbd>.</li>
+        <h2>Install in a minute</h2>
+        <p class="sub">Signed with the project's own certificate, so permissions carry over between updates.</p>
+        <ol class="steps">
+          <li><b>1</b>Open <code>TransPop.dmg</code> and drag TransPop onto Applications.</li>
+          <li><b>2</b>Open TransPop. The first time, macOS blocks it because it isn't notarized: System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>.</li>
+          <li><b>3</b>Click the menu bar icon → <strong>Grant Accessibility access…</strong> and turn on TransPop.</li>
+          <li><b>4</b>Select text anywhere and press <kbd>⌥</kbd> <kbd>D</kbd>.</li>
         </ol>
-        <p class="note">Signed with the project's own certificate, so permissions carry over between updates.</p>
-        <a class="button primary download-link" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">Download TransPop.dmg</a>
       </div>
     </section>
 
-    <section class="privacy">
+    <section class="section privacy">
       <div class="container">
         <h2>Privacy</h2>
+        <p class="sub">What stays on your Mac, and what doesn't.</p>
         <ul>
           <li>Screen areas are captured in memory and read on the Mac; images are never saved or sent.</li>
           <li>With the Apple engine and its language models installed, text never leaves your Mac.</li>
           <li>With the Google engine, the selected text is sent to Google for translation.</li>
-          <li>Fix grammar and polish with Apple Intelligence run on the Mac; a custom LLM gets the text only at the server you set.</li>
+          <li>Fix grammar and polish with Apple Intelligence run on the Mac. With your own LLM service, the text goes only to the server you set.</li>
         </ul>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="container">
+        <h2>Free. Open source. One shortcut.</h2>
+        <p>macOS 26 or later · Apple silicon and Intel</p>
+        <div class="cta">
+          <a class="btn dark" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">⬇ Download TransPop.dmg</a>
+          <a class="btn ghost" href="https://github.com/huylaez/trans-pop">☆ Star on GitHub</a>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <p>TransPop · <a href="https://github.com/huylaez/trans-pop/releases">Releases</a> · <a href="https://github.com/huylaez/trans-pop/blob/main/LICENSE">GPL-3.0</a></p>
-    </div>
+  <footer class="container foot">
+    <span class="brand small"><img src="assets/logo.svg" width="20" height="20" alt="">TransPop · <a href="https://github.com/huylaez/trans-pop/blob/main/LICENSE">GPL-3.0</a></span>
+    <span><a href="https://github.com/huylaez/trans-pop/releases">Releases</a> · <a href="https://github.com/huylaez/trans-pop">GitHub</a> · <a href="https://github.com/huylaez/trans-pop">☆ Star</a></span>
   </footer>
 </body>
 </html>

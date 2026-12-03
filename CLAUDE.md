@@ -8,7 +8,21 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 - The branch is protected: no deletion, no force push.
 - Plain static HTML, CSS and JS. No build step, no frameworks, no third-party code, fonts, CDNs or analytics.
 - Everything is in English. Don't name other apps, projects or libraries.
-- Download links always point at `https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg`, never at a versioned file. The page must work without JavaScript; `main.js` only adds the version label.
+- Download links always point at `https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg`, never at a versioned file. The page must work without JavaScript: `main.js` adds the demo, the version label and the star count.
+
+## Design
+
+- Three colors: yellow `#FFD84D`, ink `#17181F` and white, plus grays mixed from them (`--muted`, `--surface`, `--border` in `style.css`). No other hues. The app itself keeps macOS system colors; the yellow lives in the logo and on this page.
+- Light and dark follow the system (`prefers-color-scheme`). The headline's "your language" is ink on a yellow selection block in light mode, yellow text in dark mode.
+- Yellow means "selected text" and "the main action": the demo's selection, the Download button, highlighted menu rows. The demo keeps the yellow selection on purpose, although the app uses the system's selection color.
+- `assets/logo.svg` (also `favicon.svg`) is the logo: a white selected word above an ink popup on a yellow rounded square. `assets/apple-touch-icon.png` is the same logo on a square, rendered at 180 px.
+- Responsive breakpoints: 900 px (tablet) and 600 px (phone). On phones the headline keeps "Press ⌥ D." on one line.
+
+## Demo (hero)
+
+- The text and every translation are written into `main.js` (`SENTENCES`, `WORDS`): the demo sends nothing anywhere. A single known word shows the dictionary view; any other selection snaps to whole sentences.
+- Desktop: select, then ⌥D (or click the chip). Phones: tap a word, then Translate. ⌥D again on a word toggles the dictionary, Esc or a click outside closes, as in the app.
+- Changing the text means updating the translations for every language in the same change.
 
 ## Content
 
