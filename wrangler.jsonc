@@ -1,0 +1,9 @@
+// Cloudflare Worker that serves this branch as static files (no Worker script).
+// Workers Builds deploys it from the `landing` branch; see CLAUDE.md → "Hosting".
+{
+  "name": "transpop",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": "./"
+  }
+}

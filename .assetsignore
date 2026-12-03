@@ -1,0 +1,6 @@
+# Files in the repository that are not part of the site (same syntax as .gitignore).
+.git
+.assetsignore
+wrangler.jsonc
+CLAUDE.md
+_mockup-*
