@@ -104,14 +104,15 @@ kbd {
 
 /* The header is a warm gray bar that stays on top while the page scrolls. */
 .top { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--surface); }
-.nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; text-decoration: none; }
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 64px; }
+.brand { display: inline-flex; flex-shrink: 0; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
 .text-link { text-decoration: none; }
 .text-link:hover { color: var(--fg); }
 
 .star { display: inline-flex; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; color: var(--fg); font-size: 13px; font-weight: 500; text-decoration: none; }
-.star span { padding: 6px 10px; }
+.star span { padding: 6px 10px; white-space: nowrap; }
+.star .star-word { padding: 0; }
 .star .star-count { border-left: 1px solid var(--border); background: var(--surface); }
 .star:hover { border-color: var(--muted); }
 .top .star, .top .theme { background: var(--bg); }
@@ -319,6 +320,21 @@ kbd {
   .grid4, .steps { grid-template-columns: 1fr; }
   .menu-visual { padding: 20px; }
   .foot { flex-direction: column; align-items: flex-start; }
+}
+
+/* Narrow phones: the header keeps the name, the theme switch and the star on one line. */
+@media (max-width: 400px) {
+  .top .container { padding: 0 14px; }
+  .nav { gap: 8px; }
+  .brand { gap: 8px; }
+  .links { gap: 6px; }
+  .star span { padding: 6px 8px; }
+  .star .star-word { display: none; }
+  .theme button { width: 22px; }
+}
+/* Too narrow for all three: the theme switch goes (Auto still follows the system). */
+@media (max-width: 290px) {
+  .top .theme { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
