@@ -114,6 +114,8 @@ kbd {
 
 .hero { padding: 64px 0 0; text-align: center; }
 .hero h1 { margin: 0 0 18px; font-size: 58px; font-weight: 800; line-height: 1.06; letter-spacing: -0.025em; }
+/* Smaller than other keys, so a key stays inside its line and clear of the yellow block below. */
+.hero h1 kbd { position: relative; top: -0.14em; font-size: 0.66em; vertical-align: 0.1em; }
 .hero h1 .y {
   padding: 0 0.1em;
   border-radius: 0.14em;
