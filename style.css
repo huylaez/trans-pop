@@ -49,7 +49,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+/* scroll-padding-top keeps anchored sections clear of the sticky header. */
+html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
@@ -101,6 +102,8 @@ kbd {
 
 /* Header and hero */
 
+/* The header is a warm gray bar that stays on top while the page scrolls. */
+.top { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: var(--surface); }
 .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; text-decoration: none; }
 .links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
@@ -111,6 +114,7 @@ kbd {
 .star span { padding: 6px 10px; }
 .star .star-count { border-left: 1px solid var(--border); background: var(--surface); }
 .star:hover { border-color: var(--muted); }
+.top .star, .top .theme { background: var(--bg); }
 
 .hero { padding: 64px 0 0; text-align: center; }
 .hero h1 { margin: 0 0 18px; font-size: 58px; font-weight: 800; line-height: 1.06; letter-spacing: -0.025em; }
