@@ -16,6 +16,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 - Light and dark follow the system (`prefers-color-scheme`) unless the visitor picks Light or Dark in the header switch (`setUpTheme()` in `main.js`; saved in `localStorage` as `theme`, Auto saves nothing). A forced choice sets `data-theme` on `<html>` (an inline script in `<head>` does it before paint), so `style.css` repeats the dark values in `:root[data-theme="dark"]` and in the `prefers-color-scheme: dark` block: change both together. The headline's "your language" is ink on a yellow selection block in light mode, yellow text in dark mode.
 - Yellow means "selected text" and "the main action": the demo's selection, the Download button, highlighted menu rows. The demo keeps the yellow selection on purpose, although the app uses the system's selection color.
 - `assets/logo.svg` (also `favicon.svg`) is the logo: a white selected word above an ink popup on a yellow rounded square. `assets/apple-touch-icon.png` is the same logo on a square, rendered at 180 px.
+- The header (sticky) and the footer sit on the `--surface` gray with a hairline, so they stand apart from the page without a new color. Yellow stays off them: the logo is a yellow square and would vanish on a yellow bar.
 - Responsive breakpoints: 900 px (tablet) and 600 px (phone). On phones the headline keeps "Press ⌥ D." on one line.
 
 ## Demo (hero)

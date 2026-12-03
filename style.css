@@ -270,6 +270,8 @@ kbd {
 .band .btn.dark { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
 .band .btn.ghost { border-color: var(--ink); background: transparent; color: var(--ink); }
 
+/* The footer matches the header: warm gray with a hairline. */
+.site-foot { border-top: 1px solid var(--border); background: var(--surface); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 24px; padding-bottom: 24px; color: var(--muted); font-size: 13px; }
 .foot .brand.small { gap: 8px; color: var(--fg); font-size: 14px; }
 .foot a { text-decoration: none; }
