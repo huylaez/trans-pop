@@ -4,13 +4,16 @@
 //
 // Usage:
 //   swift scripts/compose-ocr-scene.swift --area <area.png>         writes just the dragged area, to OCR it
-//   swift scripts/compose-ocr-scene.swift <popup.png> <output.png>  writes the scene with the popup
+//   swift scripts/compose-ocr-scene.swift <popup.png> <output.png> [--dark]
+//                                                                   writes the scene with the popup,
+//                                                                   in dark mode with --dark
 // The text comes from the app's real path, in a debug build:
 //   TransPop --selftest-ocr <area.png>                     prints the recognized text and its translation
-//   TransPop --selftest-popup "<recognized text>" --snapshot <popup.png>
+//   TransPop --selftest-popup "<recognized text>" [--dark] --snapshot <popup.png>
 import AppKit
 
-let arguments = CommandLine.arguments
+let dark = CommandLine.arguments.contains("--dark")
+let arguments = CommandLine.arguments.filter { $0 != "--dark" }
 let scale: CGFloat = 2
 
 let subtitle = "Take the second exit and follow the signs to the old harbour."
@@ -157,7 +160,7 @@ if arguments.count == 3, arguments[1] == "--area" {
 }
 
 guard arguments.count == 3, let popup = NSImage(contentsOfFile: arguments[1]), let popupRep = popup.representations.first else {
-    print("usage: swift compose-ocr-scene.swift --area <area.png> | <popup.png> <output.png>")
+    print("usage: swift compose-ocr-scene.swift --area <area.png> | <popup.png> <output.png> [--dark]")
     exit(1)
 }
 let popupSize = CGSize(width: CGFloat(popupRep.pixelsWide) / scale, height: CGFloat(popupRep.pixelsHigh) / scale)
@@ -166,7 +169,8 @@ let popupRect = CGRect(x: area.minX, y: area.maxY + 6, width: popupSize.width, h
 let canvas = CGSize(width: 860, height: max(window.maxY, popupRect.maxY) + 40)
 
 try render(size: canvas, to: arguments[2]) {
-    NSColor(calibratedRed: 0.86, green: 0.89, blue: 0.92, alpha: 1).setFill()
+    (dark ? NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+          : NSColor(calibratedRed: 0.86, green: 0.89, blue: 0.92, alpha: 1)).setFill()
     NSBezierPath(rect: CGRect(origin: .zero, size: canvas)).fill()
     drawVideo()
 
@@ -184,11 +188,11 @@ try render(size: canvas, to: arguments[2]) {
     // Popup.
     NSGraphicsContext.saveGraphicsState()
     let popupShadow = NSShadow()
-    popupShadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+    popupShadow.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.55 : 0.3)
     popupShadow.shadowBlurRadius = 18
     popupShadow.shadowOffset = CGSize(width: 0, height: -8)
     popupShadow.set()
-    NSColor.white.setFill()
+    (dark ? NSColor(calibratedWhite: 0.16, alpha: 1) : NSColor.white).setFill()
     NSBezierPath(roundedRect: popupRect.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10).fill()
     NSGraphicsContext.restoreGraphicsState()
     NSGraphicsContext.saveGraphicsState()

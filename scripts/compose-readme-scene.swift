@@ -3,14 +3,15 @@
 //
 // Usage: swift scripts/compose-readme-scene.swift <popup.png> <output.png>
 //            [--title <window title>] [--text <body, \n for line breaks>] [--select <text to select>]
-//            [--width <window width in points>] [--compact]
+//            [--width <window width in points>] [--compact] [--dark]
 // --compact leaves out the title bar and tightens the margins, so the scene is just the text and
-// the popup (used for the grammar and polish images).
+// the popup (used for the grammar and polish images). --dark draws the scene in dark mode; give it
+// a popup snapshot taken with --dark too.
 // Without options it draws docs/images/dictionary-scene.png's scene (the word "take" selected).
 // The popup snapshots come from a debug build:
-//   TransPop --selftest-popup take --expanded --snapshot <popup.png>              (dictionary)
-//   TransPop --selftest-popup-grammar fix --replace --snapshot <popup.png>        (fix grammar)
-//   TransPop --selftest-popup-grammar polish --replace --snapshot <popup.png>     (polish)
+//   TransPop --selftest-popup take --expanded [--dark] --snapshot <popup.png>     (dictionary)
+//   TransPop --selftest-popup-grammar fix --replace [--dark] --snapshot <popup.png>     (fix grammar)
+//   TransPop --selftest-popup-grammar polish --replace [--dark] --snapshot <popup.png>  (polish)
 import AppKit
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -26,11 +27,26 @@ let body = (option("--text") ?? "Before you leave the station, take the second e
 let selected = option("--select") ?? "take"
 let windowWidth = option("--width").flatMap { Double($0) }.map { CGFloat($0) } ?? 780
 let compact = arguments.contains("--compact")
-arguments.removeAll { $0 == "--compact" }
+let dark = arguments.contains("--dark")
+arguments.removeAll { $0 == "--compact" || $0 == "--dark" }
+
+// Scene colors, light or dark.
+let backdropColor = dark ? NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.14, alpha: 1)
+                         : NSColor(calibratedRed: 0.86, green: 0.89, blue: 0.92, alpha: 1)
+let windowColor = dark ? NSColor(calibratedWhite: 0.12, alpha: 1) : NSColor.white
+let titleBarColor = dark ? NSColor(calibratedWhite: 0.17, alpha: 1) : NSColor(calibratedWhite: 0.965, alpha: 1)
+let outlineColor = dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.18)
+let separatorColor = dark ? NSColor.black.withAlphaComponent(0.6) : NSColor.black.withAlphaComponent(0.1)
+let textColor = dark ? NSColor(calibratedWhite: 0.88, alpha: 1) : NSColor(calibratedWhite: 0.16, alpha: 1)
+let titleColor = dark ? NSColor(calibratedWhite: 0.68, alpha: 1) : NSColor(calibratedWhite: 0.3, alpha: 1)
+let selectionColor = dark ? NSColor(calibratedRed: 0.25, green: 0.39, blue: 0.56, alpha: 1)
+                          : NSColor(calibratedRed: 0.70, green: 0.84, blue: 1, alpha: 1)
+let popupColor = dark ? NSColor(calibratedWhite: 0.16, alpha: 1) : NSColor.white
+let shadowAlpha: CGFloat = dark ? 0.5 : 0.22
 
 guard arguments.count == 2, let popup = NSImage(contentsOfFile: arguments[0]),
       let popupRep = popup.representations.first else {
-    print("usage: swift compose-readme-scene.swift <popup.png> <output.png> [--title T] [--text BODY] [--select TEXT] [--width W]")
+    print("usage: swift compose-readme-scene.swift <popup.png> <output.png> [--title T] [--text BODY] [--select TEXT] [--width W] [--compact] [--dark]")
     exit(1)
 }
 let outputPath = arguments[1]
@@ -44,7 +60,7 @@ let paragraph = NSMutableParagraphStyle()
 paragraph.lineSpacing = 6
 let text = NSTextStorage(string: body, attributes: [
     .font: NSFont.systemFont(ofSize: fontSize),
-    .foregroundColor: NSColor(calibratedWhite: 0.16, alpha: 1),
+    .foregroundColor: textColor,
     .paragraphStyle: paragraph,
 ])
 let layout = NSLayoutManager()
@@ -92,34 +108,34 @@ let textOrigin = CGPoint(x: window.minX + sidePadding, y: window.minY + titleBar
 
 let image = NSImage(size: canvas, flipped: true) { _ in
     // Backdrop.
-    NSColor(calibratedRed: 0.86, green: 0.89, blue: 0.92, alpha: 1).setFill()
+    backdropColor.setFill()
     NSBezierPath(rect: CGRect(origin: .zero, size: canvas)).fill()
 
     // Document window.
     NSGraphicsContext.saveGraphicsState()
     let windowShadow = NSShadow()
-    windowShadow.shadowColor = NSColor.black.withAlphaComponent(0.22)
+    windowShadow.shadowColor = NSColor.black.withAlphaComponent(shadowAlpha)
     windowShadow.shadowBlurRadius = 24
     windowShadow.shadowOffset = CGSize(width: 0, height: -10)
     windowShadow.set()
-    NSColor.white.setFill()
+    windowColor.setFill()
     NSBezierPath(roundedRect: window, xRadius: 11, yRadius: 11).fill()
     NSGraphicsContext.restoreGraphicsState()
-    NSColor.black.withAlphaComponent(0.18).setStroke()
+    outlineColor.setStroke()
     let outline = NSBezierPath(roundedRect: window, xRadius: 11, yRadius: 11)
     outline.lineWidth = 0.5
     outline.stroke()
 
     // Title bar.
     if !compact {
-    NSColor(calibratedWhite: 0.965, alpha: 1).setFill()
+    titleBarColor.setFill()
     let bar = NSBezierPath(roundedRect: CGRect(x: window.minX, y: window.minY, width: window.width, height: titleBar + 11), xRadius: 11, yRadius: 11)
     bar.fill()
-    NSColor(calibratedWhite: 0.965, alpha: 1).setFill()
+    titleBarColor.setFill()
     NSBezierPath(rect: CGRect(x: window.minX, y: window.minY + titleBar - 1, width: window.width, height: 12)).fill()
-    NSColor.white.setFill()
+    windowColor.setFill()
     NSBezierPath(rect: CGRect(x: window.minX, y: window.minY + titleBar, width: window.width, height: 12)).fill()
-    NSColor.black.withAlphaComponent(0.1).setFill()
+    separatorColor.setFill()
     NSBezierPath(rect: CGRect(x: window.minX, y: window.minY + titleBar, width: window.width, height: 0.5)).fill()
     for (index, color) in [NSColor(calibratedRed: 1, green: 0.37, blue: 0.34, alpha: 1),
                            NSColor(calibratedRed: 1, green: 0.74, blue: 0.18, alpha: 1),
@@ -129,13 +145,13 @@ let image = NSImage(size: canvas, flipped: true) { _ in
     }
     let title = NSAttributedString(string: windowTitle, attributes: [
         .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-        .foregroundColor: NSColor(calibratedWhite: 0.3, alpha: 1),
+        .foregroundColor: titleColor,
     ])
     title.draw(at: CGPoint(x: window.midX - title.size().width / 2, y: window.minY + 10))
     }
 
     // Selection highlight, one rectangle per line, then the text.
-    NSColor(calibratedRed: 0.70, green: 0.84, blue: 1, alpha: 1).setFill()
+    selectionColor.setFill()
     for rect in selectionRects {
         NSBezierPath(roundedRect: rect.offsetBy(dx: textOrigin.x, dy: textOrigin.y), xRadius: 2, yRadius: 2).fill()
     }
@@ -146,11 +162,11 @@ let image = NSImage(size: canvas, flipped: true) { _ in
     let popupRect = CGRect(x: bounds.minX, y: bounds.maxY + 6, width: popupSize.width, height: popupSize.height)
     NSGraphicsContext.saveGraphicsState()
     let popupShadow = NSShadow()
-    popupShadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+    popupShadow.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.55 : 0.25)
     popupShadow.shadowBlurRadius = 18
     popupShadow.shadowOffset = CGSize(width: 0, height: -8)
     popupShadow.set()
-    NSColor.white.setFill()
+    popupColor.setFill()
     NSBezierPath(roundedRect: popupRect.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10).fill()
     NSGraphicsContext.restoreGraphicsState()
     NSGraphicsContext.saveGraphicsState()

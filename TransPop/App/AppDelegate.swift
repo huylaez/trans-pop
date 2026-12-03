@@ -202,11 +202,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-popup <word>` shows the popup for a word in the middle of the main screen,
-        // with the dictionary expanded, to check the layout without selecting text.
+        // `--selftest-popup <word> [--expanded] [--dark]` shows the popup for a word in the middle of
+        // the main screen, with the dictionary expanded if asked, to check the layout without selecting text.
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup"),
            CommandLine.arguments.indices.contains(index + 1) {
             let word = CommandLine.arguments[index + 1]
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
             Task { [translator, popup] in
                 guard let screen = NSScreen.main,
                       let translation = try? await translator.translate(word, from: "auto", to: "vi") else { return }
