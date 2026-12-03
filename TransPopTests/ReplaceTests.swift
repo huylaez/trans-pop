@@ -81,3 +81,38 @@ struct WaitUntilTests {
         #expect(clock.now - started >= .milliseconds(50))
     }
 }
+
+@MainActor
+struct PopupResultKeyTests {
+    private func polish() -> PopupState {
+        .rewrite(PolishPresentation.make(PolishResult(input: "I am here today.", text: "I'm here today.")))
+    }
+
+    private func key(_ keyCode: UInt16, _ characters: String) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                         context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                         isARepeat: false, keyCode: keyCode)!
+    }
+
+    @Test func commandRReplacesOnlyWhenReplaceIsOffered() {
+        let popup = PopupController()
+        defer { popup.close() }
+        var replaced: [String] = []
+        popup.onReplace = { replaced.append($0) }
+        popup.show(polish(), anchor: .pointer(CGPoint(x: 400, y: 400)))
+        #expect(!popup.replaceFromKey())
+        popup.replaceEnabled = true
+        #expect(popup.replaceFromKey())
+        #expect(replaced == ["I'm here today."])
+    }
+
+    @Test func tabTogglesChangesOnAPolishResult() {
+        let popup = PopupController()
+        defer { popup.close() }
+        popup.show(polish(), anchor: .pointer(CGPoint(x: 400, y: 400)))
+        #expect(popup.handleMenuKey(key(48, "\t")))
+        #expect(popup.handleMenuKey(key(48, "\t")))
+        // Other keys are left to the popup's views.
+        #expect(!popup.handleMenuKey(key(0, "a")))
+    }
+}

@@ -203,7 +203,7 @@ The app has three pieces of UI: the **popup**, a small **Settings window**, and 
 
 Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy** (copies the translation and closes the popup; ⌘C works too) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.)
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.)
 
 | State | Content |
 |---|---|
@@ -428,7 +428,7 @@ Measured (2026-12-02, MacBook M4, macOS 27, Apple Intelligence): 0.4–1.5 s per
 
 Known gaps (samples in plans/action-menu.md): Vietnamese typed without diacritics can come back with a wrong guess that passes the rules ("troi mua" → "trời mua" instead of "trời mưa"); Polish sometimes changes small facts ("this day" → "today"). Prompt tuning is open.
 
-**Popup**: Fix grammar shows the changes marked (removed words struck through in a muted red, added words green on a light green background; `TextDiff` over words, CJK per character, neighbouring changes merged) and the change count; Polish shows the clean text with "Show changes". "No mistakes found." / "Nothing to polish." with a check mark. Copy, ⌘C and Replace always use the clean text.
+**Popup**: Fix grammar shows the changes marked (removed words struck through in a muted red, added words green on a light green background; `TextDiff` over words, CJK per character, neighbouring changes merged) and the change count; Polish shows the clean text with "Show changes". "No mistakes found." / "Nothing to polish." with a check mark. Copy, ⌘C and Replace always use the clean text. Each button shows its shortcut beside it in a quieter color: Copy ⌘C, Replace ⌘R, Show changes ⇥ (Tab). ⌘R and Tab only act while the popup is open (it is the key window, so the user's app never sees them).
 
 ### 9. Replace
 

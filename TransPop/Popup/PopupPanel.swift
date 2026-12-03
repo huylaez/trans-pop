@@ -9,6 +9,8 @@ final class PopupPanel: NSPanel {
     var onCopy: (() -> Bool)?
     /// Sees every key press before the views do (the action menu's keys); returns true when handled.
     var onKeyDown: ((NSEvent) -> Bool)?
+    /// Called for ⌘R (Replace); returns true when handled.
+    var onReplaceKey: (() -> Bool)?
 
     init() {
         super.init(
@@ -45,6 +47,9 @@ final class PopupPanel: NSPanel {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "c", let onCopy, onCopy() {
+            return true
+        }
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "r", let onReplaceKey, onReplaceKey() {
             return true
         }
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "a" {

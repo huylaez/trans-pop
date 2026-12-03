@@ -14,13 +14,15 @@ struct TranslationFooterView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button("Copy", action: onCopy)
+            Button(action: onCopy) { KeyHintLabel(title: "Copy", key: KeyHintLabel.copy) }
                 .buttonStyle(.link)
                 .accessibilityLabel("Copy the translation")
+                .accessibilityHint("Command-C")
             if canReplace {
-                Button("Replace", action: onReplace)
+                Button(action: onReplace) { KeyHintLabel(title: "Replace", key: KeyHintLabel.replace) }
                     .buttonStyle(.link)
                     .accessibilityLabel("Replace the selection with the translation")
+                    .accessibilityHint("Command-R")
             }
             Spacer(minLength: 16)
             if hasDictionary {

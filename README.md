@@ -100,7 +100,8 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
 | Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
 | All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** / **⇧G** for a screen area. Return runs the highlighted item, Esc closes |
-| Put the result in place of the selection | **Replace** under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
+| Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
+| See what Polish changed | **Show changes** (Tab) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | **Copy** under it, or ⌘C in the popup (copies the selection inside it, or everything) |

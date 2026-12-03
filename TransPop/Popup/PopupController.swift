@@ -45,6 +45,7 @@ final class PopupController {
         panel.onCancel = { [weak self] in self?.close() }
         panel.onCopy = { [weak self] in self?.copyText() ?? false }
         panel.onKeyDown = { [weak self] event in self?.handleMenuKey(event) ?? false }
+        panel.onReplaceKey = { [weak self] in self?.replaceFromKey() ?? false }
     }
 
     /// Opens the popup next to `anchor` (or moves it there if it is already open).
@@ -207,9 +208,15 @@ final class PopupController {
     // MARK: - Action menu
 
     /// The action menu's keys: a letter runs its item, ↑ ↓ move, Return runs the highlighted one.
-    private func handleMenuKey(_ event: NSEvent) -> Bool {
+    func handleMenuKey(_ event: NSEvent) -> Bool {
         if case .languageList(let chooser) = state {
             return handleLanguageListKey(event, chooser: chooser)
+        }
+        // Tab: Show changes / Hide changes on a polish result.
+        if Int(event.keyCode) == Self.tabKeyCode, !isDictionaryExpanded,
+           case .rewrite(let presentation) = state, presentation.canToggleChanges, presentation.hasChanges {
+            toggleChanges()
+            return true
         }
         guard case .actionMenu(let model) = state else { return false }
         let command = model.command(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
@@ -251,6 +258,22 @@ final class PopupController {
     }
 
     /// Switches a rewrite result between the marked and the clean text.
+    static let tabKeyCode = 48
+
+    /// ⌘R: Replace, when the result offers it (same as clicking Replace).
+    func replaceFromKey() -> Bool {
+        guard panel.isVisible, replaceEnabled, !isDictionaryExpanded else { return false }
+        switch state {
+        case .rewrite(let presentation) where presentation.hasChanges:
+            onReplace?(presentation.output)
+        case .result(let translation):
+            onReplace?(translation.text)
+        default:
+            return false
+        }
+        return true
+    }
+
     func toggleChanges() {
         guard panel.isVisible, case .rewrite(var presentation) = state, presentation.canToggleChanges else { return }
         presentation.showsChanges.toggle()

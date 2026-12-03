@@ -17,18 +17,24 @@ struct RewriteFooterView: View {
         VStack(alignment: .leading, spacing: 6) {
             if presentation.hasChanges {
                 HStack(spacing: 12) {
-                    Button("Copy", action: onCopy)
+                    Button(action: onCopy) { KeyHintLabel(title: "Copy", key: KeyHintLabel.copy) }
                         .buttonStyle(.link)
                         .accessibilityLabel("Copy the corrected text")
+                        .accessibilityHint("Command-C")
                     if canReplace {
-                        Button("Replace", action: onReplace)
+                        Button(action: onReplace) { KeyHintLabel(title: "Replace", key: KeyHintLabel.replace) }
                             .buttonStyle(.link)
                             .accessibilityLabel("Replace the selection with the corrected text")
+                            .accessibilityHint("Command-R")
                     }
                     Spacer(minLength: 16)
                     if presentation.canToggleChanges {
-                        Button(presentation.toggleTitle, action: onToggleChanges)
-                            .buttonStyle(.link)
+                        Button(action: onToggleChanges) {
+                            KeyHintLabel(title: presentation.toggleTitle, key: KeyHintLabel.toggleChanges)
+                        }
+                        .buttonStyle(.link)
+                        .accessibilityLabel(presentation.toggleTitle)
+                        .accessibilityHint("Tab")
                     } else {
                         Text(presentation.changeCountLabel)
                             .foregroundStyle(.secondary)
