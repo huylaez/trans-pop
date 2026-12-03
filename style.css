@@ -1,0 +1,113 @@
+/* Neutral base styles for the skeleton. The final visual design replaces these. */
+
+:root {
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --surface: #f5f5f7;
+  --border: #d2d2d7;
+  --accent: #0071e3;
+  --accent-fg: #ffffff;
+  --radius: 12px;
+  --max-width: 1040px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --fg: #f5f5f7;
+    --muted: #a1a1a6;
+    --surface: #1c1c1e;
+    --border: #38383a;
+    --accent: #2997ff;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.5;
+}
+
+img { max-width: 100%; height: auto; }
+
+a { color: var(--accent); }
+
+.container {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+section { padding: 72px 0; }
+
+h1, h2, h3 { line-height: 1.15; }
+
+kbd {
+  font-family: inherit;
+  font-size: 0.9em;
+  padding: 0.05em 0.4em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+/* Header */
+.site-header .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+}
+.brand { font-weight: 600; color: var(--fg); text-decoration: none; }
+.site-header nav a { margin-left: 20px; color: var(--muted); text-decoration: none; }
+
+/* Hero */
+.hero { text-align: center; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.5rem); margin: 0 0 16px; }
+.lead { font-size: 1.25rem; color: var(--muted); max-width: 640px; margin: 0 auto 32px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.meta { color: var(--muted); font-size: 0.9rem; margin-top: 16px; }
+.hero-shot { margin: 48px 0 0; }
+
+.button {
+  display: inline-block;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: 500;
+}
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+
+/* Features */
+.feature {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  margin: 48px 0;
+}
+.feature img { border-radius: var(--radius); }
+.feature-list { columns: 2; padding-left: 20px; color: var(--muted); }
+
+/* Install, privacy */
+.install, .privacy { background: var(--surface); }
+.privacy { background: var(--bg); }
+.install ol { padding-left: 20px; }
+.install li { margin-bottom: 8px; }
+.note { color: var(--muted); font-size: 0.9rem; }
+
+/* Footer */
+.site-footer { padding: 32px 0; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+
+@media (max-width: 720px) {
+  .feature { grid-template-columns: 1fr; gap: 16px; }
+  .feature-list { columns: 1; }
+}

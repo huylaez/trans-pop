@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TransPop: translate any text on your Mac with ⌥D</title>
+  <meta name="description" content="A small macOS menu bar app: select text in any app, press ⌥D, and the translation pops up right under it. Dictionary, screen text, grammar fixing and polish.">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:title" content="TransPop">
+  <meta property="og:description" content="Select text in any app, press ⌥D, and the translation pops up right under it.">
+  <meta property="og:image" content="assets/images/dictionary-scene.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <!-- Skeleton: structure and copy only. The visual design is not decided yet. -->
+
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="#">TransPop</a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/huylaez/trans-pop">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <h1>Select text. Press <kbd>⌥D</kbd>. Read it in your language.</h1>
+        <p class="lead">A small macOS menu bar app that shows the translation right under the text you selected, in any app.</p>
+        <div class="cta">
+          <a class="button primary download-link" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">Download for Mac</a>
+          <a class="button" href="https://github.com/huylaez/trans-pop">View on GitHub</a>
+        </div>
+        <p class="meta">
+          <span class="release-version">Latest release</span> ·
+          macOS 26 or later · Apple silicon and Intel · Free and open source
+        </p>
+        <figure class="hero-shot">
+          <img src="assets/images/dictionary-scene.png" width="840" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation with the dictionary expanded">
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <div class="container">
+        <h2>What it does</h2>
+
+        <article class="feature">
+          <img src="assets/images/dictionary-scene.png" alt="Translation popup under a selected word, with the dictionary expanded">
+          <div>
+            <h3>Translate the selection: <kbd>⌥D</kbd></h3>
+            <p>The translation appears right under the selection, with a Copy button. For a single word, open the dictionary: phonetics, pronunciation, other translations and definitions.</p>
+          </div>
+        </article>
+
+        <article class="feature">
+          <img src="assets/images/ocr-scene.png" alt="A box dragged around a video subtitle, with the translation under it">
+          <div>
+            <h3>Text you can't select: <kbd>⌥⇧D</kbd></h3>
+            <p>Images, videos, scanned PDFs: drag a box around the text. It is read on your Mac with Vision, then translated.</p>
+          </div>
+        </article>
+
+        <article class="feature">
+          <img src="assets/images/grammar-scene.png" alt="A corrected sentence with removed words struck through and added words in green">
+          <div>
+            <h3>Fix grammar: <kbd>⌥E</kbd> then <kbd>G</kbd></h3>
+            <p>Every change is marked. Replace puts the result in place of your selection.</p>
+          </div>
+        </article>
+
+        <article class="feature">
+          <img src="assets/images/polish-scene.png" alt="An awkward sentence rewritten so it reads naturally">
+          <div>
+            <h3>Polish: <kbd>⌥E</kbd> then <kbd>P</kbd></h3>
+            <p>Rewrites your text so it reads naturally. Runs on your Mac with Apple Intelligence, or with your own LLM service.</p>
+          </div>
+        </article>
+
+        <ul class="feature-list">
+          <li>33 languages, or detect the language automatically</li>
+          <li>Two engines, Google and Apple, with automatic fallback</li>
+          <li>Apple Intelligence on the Mac by default; nothing is sent</li>
+          <li>Apple frameworks only, no third-party code</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <div class="container">
+        <h2>Install</h2>
+        <ol>
+          <li>Open <code>TransPop.dmg</code> and drag <strong>TransPop</strong> onto <strong>Applications</strong>.</li>
+          <li>Open TransPop. The first time, macOS blocks it because it isn't notarized: go to System Settings → Privacy &amp; Security and click <strong>Open Anyway</strong>.</li>
+          <li>Click the speech-bubble icon in the menu bar → <strong>Grant Accessibility access…</strong> and enable TransPop.</li>
+          <li>Select text anywhere and press <kbd>⌥D</kbd>.</li>
+        </ol>
+        <p class="note">Signed with the project's own certificate, so permissions carry over between updates.</p>
+        <a class="button primary download-link" href="https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg">Download TransPop.dmg</a>
+      </div>
+    </section>
+
+    <section class="privacy">
+      <div class="container">
+        <h2>Privacy</h2>
+        <ul>
+          <li>Screen areas are captured in memory and read on the Mac; images are never saved or sent.</li>
+          <li>With the Apple engine and its language models installed, text never leaves your Mac.</li>
+          <li>With the Google engine, the selected text is sent to Google for translation.</li>
+          <li>Fix grammar and polish with Apple Intelligence run on the Mac; a custom LLM gets the text only at the server you set.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>TransPop · <a href="https://github.com/huylaez/trans-pop/releases">Releases</a> · <a href="https://github.com/huylaez/trans-pop/blob/main/LICENSE">GPL-3.0</a></p>
+    </div>
+  </footer>
+</body>
+</html>
