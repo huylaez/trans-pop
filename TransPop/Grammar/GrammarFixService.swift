@@ -96,7 +96,7 @@ final class GrammarFixService {
             do {
                 let fixed = try await custom.rewrite(text, with: task)
                 return GrammarFixResult(input: text, text: fixed, engine: .customLLM)
-            } catch is CancellationError {
+            } catch where error is CancellationError || Task.isCancelled {
                 throw CancellationError()
             } catch RewriteModelError.serviceRefused(let issue) {
                 throw GrammarFixError.service(issue)
@@ -123,7 +123,9 @@ final class GrammarFixService {
         do {
             let fixed = try await rewriter.rewrite(text, with: task)
             return GrammarFixResult(input: text, text: fixed, engine: .appleIntelligence)
-        } catch is CancellationError {
+        } catch where error is CancellationError || Task.isCancelled {
+            // Cancelled (the popup closed): stop, whatever error the model threw for it, instead of
+            // treating it as a failed answer and falling back.
             throw CancellationError()
         } catch RewriteModelError.guardrailViolation {
             throw GrammarFixError.guardrailViolation

@@ -82,7 +82,7 @@ final class PolishService {
             }
             do {
                 return PolishResult(input: text, text: try await custom.rewrite(text, with: task))
-            } catch is CancellationError {
+            } catch where error is CancellationError || Task.isCancelled {
                 throw CancellationError()
             } catch RewriteModelError.serviceRefused(let issue) {
                 throw PolishError.service(issue)
@@ -105,7 +105,9 @@ final class PolishService {
 
         do {
             return PolishResult(input: text, text: try await rewriter.rewrite(text, with: task))
-        } catch is CancellationError {
+        } catch where error is CancellationError || Task.isCancelled {
+            // Cancelled (the popup closed): stop, whatever error the model threw for it, instead of
+            // treating it as a failed answer and falling back.
             throw CancellationError()
         } catch RewriteModelError.guardrailViolation {
             throw PolishError.guardrailViolation

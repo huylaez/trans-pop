@@ -77,3 +77,45 @@ struct GrammarFixServiceTests {
         }
     }
 }
+
+@MainActor
+struct RewriteCancellationTests {
+    final class CountingSpelling: SpellingChecking {
+        private(set) var calls = 0
+        func supports(_ language: Language) -> Bool { true }
+        func correct(_ text: String, language: Language?) -> String { calls += 1; return text }
+    }
+
+    /// A model that, like some frameworks, reports its own error when its task is cancelled.
+    private func modelCancellingWithItsOwnError() -> StubRewriteModel {
+        StubRewriteModel { _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw RewriteModelError.failed("the framework's own cancellation error")
+        }
+    }
+
+    @Test func grammarStopsWithoutFallingBackToSpelling() async {
+        let spelling = CountingSpelling()
+        let service = GrammarFixService(rewriter: ModelRewriter(model: modelCancellingWithItsOwnError()), spelling: spelling)
+        await #expect(throws: CancellationError.self) {
+            try await service.fix("They goes home after school every day.")
+        }
+        #expect(spelling.calls == 0)
+    }
+
+    @Test func polishStopsInsteadOfReportingAFailure() async {
+        let service = PolishService(rewriter: ModelRewriter(model: modelCancellingWithItsOwnError()))
+        await #expect(throws: CancellationError.self) {
+            try await service.polish("I am writing to tell you about the meeting next week.")
+        }
+    }
+
+    @Test func aRealFailureStillFallsBack() async throws {
+        let spelling = CountingSpelling()
+        let model = StubRewriteModel { _ in throw RewriteModelError.failed("broken") }
+        let result = try await GrammarFixService(rewriter: ModelRewriter(model: model), spelling: spelling)
+            .fix("They goes home after school every day.")
+        #expect(result.engine == .spellingOnly)
+        #expect(spelling.calls == 1)
+    }
+}
