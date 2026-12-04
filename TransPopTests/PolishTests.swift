@@ -48,6 +48,14 @@ struct PolishServiceTests {
         }
     }
 
+    @Test func guardrailIsAnError() async {
+        let model = StubRewriteModel { _ in throw RewriteModelError.guardrailViolation }
+        await #expect(throws: PolishError.guardrailViolation) {
+            try await service(model).polish("I am writing to tell you about the meeting next week.")
+        }
+        #expect(PolishError.guardrailViolation.errorDescription == "Apple Intelligence can't polish this text.")
+    }
+
     @Test func rejectedAnswerIsAnError() async {
         await #expect(throws: PolishError.failed) {
             try await service(StubRewriteModel { _ in "Paris" }).polish("what is the capital of france")

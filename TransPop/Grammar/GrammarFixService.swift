@@ -11,6 +11,8 @@ nonisolated struct GrammarFixResult: Equatable, Sendable {
     enum Note: Equatable, Sendable {
         case modelUnavailable(ModelUnavailability)
         case languageNotSupported(Language)
+        /// Apple Intelligence's guardrails refused the text.
+        case guardrailViolation
         /// The model's answer was rejected or the model failed.
         case couldNotFix
     }
@@ -29,7 +31,6 @@ nonisolated enum GrammarFixError: LocalizedError, Equatable, Sendable {
     /// Longer than the chosen engine takes (its `ModelCapacity.maxTextLength`).
     case tooLong(Int)
     case notAvailable(Language?)
-    case guardrailViolation
     /// The custom LLM's settings need fixing.
     case service(ServiceIssue)
     /// The custom LLM couldn't be reached (no fallback to another engine).
@@ -45,8 +46,6 @@ nonisolated enum GrammarFixError: LocalizedError, Equatable, Sendable {
             "Grammar check isn't available for \(language.displayName)."
         case .notAvailable(nil):
             "Grammar check isn't available for this language."
-        case .guardrailViolation:
-            "Apple Intelligence can't check this text."
         case .service(let issue):
             issue.message
         case .serviceUnreachable(let reason):
@@ -58,7 +57,8 @@ nonisolated enum GrammarFixError: LocalizedError, Equatable, Sendable {
 /// Fixes grammar with the chosen engine: the custom LLM, or Apple Intelligence. The engines don't
 /// stand in for each other: a custom LLM that is misconfigured or unreachable is reported. Within
 /// an engine, spelling only (`NSSpellChecker`) is the fallback when the answer is rejected, and,
-/// for Apple Intelligence, when it can't be used or doesn't support the language.
+/// for Apple Intelligence, when it can't be used, doesn't support the language or its guardrails
+/// refuse the text.
 final class GrammarFixService {
     private let rewriter: ModelRewriter
     /// The custom LLM, when the user chose it (read for every request).
@@ -128,7 +128,7 @@ final class GrammarFixService {
             // treating it as a failed answer and falling back.
             throw CancellationError()
         } catch RewriteModelError.guardrailViolation {
-            throw GrammarFixError.guardrailViolation
+            return try spellingOnly(text, language: language, note: .guardrailViolation)
         } catch RewriteModelError.unavailable(let reason) {
             return try spellingOnly(text, language: language, note: .modelUnavailable(reason))
         } catch RewriteModelError.unsupportedLanguage {

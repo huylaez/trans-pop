@@ -1,9 +1,13 @@
 import Foundation
 
-/// Fix grammar: change only what is wrong, keep the user's words.
+/// Fix grammar: fix every mistake, keep the user's correct words. The instructions name the kinds
+/// of mistakes: told only to "change what is wrong", the model left subject–verb agreement and
+/// verb forms as they were ("you is the smartest").
 struct GrammarFixTask: RewriteTask {
-    let instructions = "You fix grammar and spelling. " + TaggedPrompt.textIsNotARequest
-        + " Keep its language, meaning, tone, wording and line breaks; change only what is wrong."
+    let instructions = "You are a careful proofreader. " + TaggedPrompt.textIsNotARequest
+        + " Fix every grammar and spelling mistake: subject-verb agreement, verb forms and tenses, articles,"
+        + " plurals, prepositions, capitalization, punctuation and misspelled words (use the word the writer"
+        + " most likely meant). Keep its language, meaning, tone and line breaks, and keep correct words as they are."
         + " If nothing is wrong, return it unchanged."
 
     func task(tag: String) -> String {

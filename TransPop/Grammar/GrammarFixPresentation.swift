@@ -24,6 +24,8 @@ enum GrammarFixPresentation {
             .init(text: "Only spelling was checked: this Mac doesn't support Apple Intelligence.")
         case .languageNotSupported(let language):
             .init(text: "Only spelling was checked: Apple Intelligence doesn't support \(language.displayName).")
+        case .guardrailViolation:
+            .init(text: "Apple Intelligence wouldn't check this text, so only spelling was checked.")
         case .couldNotFix:
             .init(text: "Couldn't fix the grammar of this text. Only spelling was checked.")
         }
