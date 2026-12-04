@@ -85,6 +85,34 @@ struct OutputRuleTests {
         #expect(rule.failure(input: "what is the capital of france", output: "Paris") == .wordsChanged)
     }
 
+    @Test func wordsKeptCountsOtherFormsAndCloseSpellings() {
+        let rule = WordsKeptRule(minimum: 0.6)
+        // Exact words alone: 2 of 4.
+        #expect(rule.failure(input: "you is the idioest", output: "You are the idiot.") == nil)
+        #expect(WordsKeptRule.shareKeptInAnyForm(input: "you is the idioest", output: "You are the idiot.") == 1)
+        #expect(rule.failure(input: "I has went to the store and buyed three apple.",
+                             output: "I have gone to the store and bought three apples.") == nil)
+        #expect(rule.failure(input: "Elle sont allé au marché", output: "Elles sont allées au marché") == nil)
+        // Answers and followed instructions still keep almost nothing.
+        #expect(rule.failure(input: "what is the capital of france", output: "Paris") == .wordsChanged)
+        #expect(rule.failure(input: "who are you", output: "I am an assistant") == .wordsChanged)
+        #expect(rule.failure(input: "Write a poem about cats", output: "Soft paws upon the windowsill") == .wordsChanged)
+    }
+
+    @Test func closeSpellingNeedsALongWordAndFewEdits() {
+        #expect(WordsKeptRule.isCloseSpelling("idioest", toAnyOf: ["idiot"]))
+        #expect(WordsKeptRule.isCloseSpelling("buyed", toAnyOf: ["buy"]))
+        #expect(!WordsKeptRule.isCloseSpelling("idioest", toAnyOf: ["idea"]))
+        #expect(!WordsKeptRule.isCloseSpelling("cat", toAnyOf: ["car"]))
+        #expect(WordsKeptRule.editDistance(Array("kitten"), Array("sitting"), limit: 5) == 3)
+        #expect(WordsKeptRule.editDistance(Array("kitten"), Array("sitting"), limit: 1) == 2)
+    }
+
+    @Test func lemmasGroupTheFormsAGrammarFixChanges() {
+        let lemmas = WordsKeptRule.forms("She has went and bought apples").map(\.lemma)
+        #expect(lemmas == ["she", "have", "go", "and", "buy", "apple"])
+    }
+
     @Test func wordsAreFoldedAndSplitWithoutSpaces() {
         #expect(WordsKeptRule.words("Đi HỌC") == ["di", "hoc"])
         #expect(WordsKeptRule.words("私は学校に行きました").count > 1)

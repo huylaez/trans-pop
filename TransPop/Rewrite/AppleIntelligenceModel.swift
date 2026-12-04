@@ -3,7 +3,9 @@ import FoundationModels
 
 /// The on-device Apple Intelligence model (Foundation Models). One session per request, so no
 /// history carries over; greedy sampling, so the same text gives the same answer; guided output,
-/// so nothing but the text comes back.
+/// so nothing but the text comes back (plain output answered and followed the text more often).
+/// Permissive guardrails: the features transform the user's own text, which is what that mode is
+/// for; with the default ones macOS 26 refused ordinary sentences ("you is the idioest").
 struct AppleIntelligenceModel: RewriteModel {
     @Generable
     struct Answer {
@@ -11,7 +13,7 @@ struct AppleIntelligenceModel: RewriteModel {
         var text: String
     }
 
-    private var model: SystemLanguageModel { .default }
+    private let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
 
     var capacity: ModelCapacity { .appleIntelligence }
 
@@ -35,12 +37,12 @@ struct AppleIntelligenceModel: RewriteModel {
 
     func prewarm() {
         guard unavailability == nil else { return }
-        LanguageModelSession().prewarm()
+        LanguageModelSession(model: model).prewarm()
     }
 
     func respond(to request: TaggedPrompt.Request) async throws -> String {
         if let unavailability { throw RewriteModelError.unavailable(unavailability) }
-        let session = LanguageModelSession(instructions: request.instructions)
+        let session = LanguageModelSession(model: model, instructions: request.instructions)
         let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: request.maximumResponseTokens)
         do {
             return try await session.respond(to: request.prompt, generating: Answer.self, options: options).content.text
