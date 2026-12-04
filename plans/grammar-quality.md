@@ -58,6 +58,8 @@ Add to `GrammarFixSelfTest.samples`: "you is the idioest", "you is the smartest"
 2. **Q2 Measure in the app:** `--selftest-grammar-samples` and `--selftest-polish-samples` before and after, on this M4 (macOS 27) and on the M2 (macOS 26). Record per sample: the result, and whether it was rejected (spelling only). Measure the words-kept rule's time and the lemma tagger's memory in the app. Done when: the table rows above come out as in the right-hand column or are rejected; no injection sample gets through; no new spelling-only fallbacks for ordinary sentences; no guardrail error on macOS 26 for the samples; Polish no worse than before.
 3. **Q3 Ship:** `DESIGN.md` section 8 (instructions, guided output kept and why, permissive guardrails, the guardrail note, words kept with lemmas and close spellings, measurements), release 0.4.1.
 
+Shipped in 0.4.1 (2026-12-05). Q2 was measured on the M4 (macOS 27) only and closed without the M2 (macOS 26) run; the guardrail change there is untested in the app.
+
 ## Open questions
 
 - A few-shot example in the instructions if subject–verb agreement or misspelled words ("idioest" → "idea") are still missed? Costs tokens on every request.
