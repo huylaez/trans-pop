@@ -7,7 +7,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them.
 - **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), and the screen area versions. Results can **Replace** the selection.
-- Grammar and polish run on the Mac with Apple Intelligence by default, or with your own LLM service (API URL, key and model).
+- Grammar and polish run on the Mac with Apple Intelligence by default (Apple silicon only), or with your own LLM service (API URL, key and model).
 - No third-party dependencies: Apple frameworks only.
 
 <table>
@@ -35,7 +35,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 ## Download
 
-**[Download TransPop.dmg](https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huynguyen-swe/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
+**[Download TransPop.dmg](https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huynguyen-swe/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later. Intel Macs have no Apple Intelligence: there, Fix grammar checks spelling only and Polish needs your own LLM service (Settings → Grammar engine → Custom LLM).
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
 2. Open TransPop from Applications. The app is signed with the project's own certificate (no Apple developer account) and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
