@@ -18,6 +18,14 @@ Plans for upcoming features, one Markdown file each. `plans/README.md` lists eve
 - Follow the plan's milestones. When a feature ships, move the decisions that still apply into `DESIGN.md` and mark the plan `done`.
 - A new plan gets the next number and a row in `plans/README.md`.
 
+## Landing page
+
+The landing page lives on the `landing` branch: an orphan branch (no shared history with `main`) with only the static site and its own `CLAUDE.md`. Read that file (`git show landing:CLAUDE.md`) before touching the site.
+
+- Never merge `landing` into `main` or `main` into `landing`; app work always starts from `main`.
+- The app icon and the landing logo are the same drawing: change them together (`DESIGN.md` → "App icon").
+- The site's screenshots and facts come from this branch (`docs/images/`, the README screenshot scripts, `README.md`): when they change, the landing page may need the same change.
+
 ## Commands
 
 ```bash

@@ -35,7 +35,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 ## Download
 
-**[Download TransPop.dmg](https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huylaez/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
+**[Download TransPop.dmg](https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huynguyen-swe/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later.
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
 2. Open TransPop from Applications. The app is signed with the project's own certificate (no Apple developer account) and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
@@ -52,7 +52,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 ## Build and run
 
 ```bash
-git clone git@github.com:huylaez/trans-pop.git
+git clone git@github.com:huynguyen-swe/trans-pop.git
 cd trans-pop
 open TransPop.xcodeproj
 ```
