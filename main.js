@@ -484,7 +484,7 @@ async function fetchJSON(url) {
 
 async function showRelease() {
   try {
-    const release = await fetchJSON("https://api.github.com/repos/huylaez/trans-pop/releases/latest");
+    const release = await fetchJSON("https://api.github.com/repos/huynguyen-swe/trans-pop/releases/latest");
     const version = String(release.tag_name || "").replace(/^v/, "");
     if (!version) return;
     const date = release.published_at
@@ -500,7 +500,7 @@ async function showRelease() {
 
 async function showStars() {
   try {
-    const repo = await fetchJSON("https://api.github.com/repos/huylaez/trans-pop");
+    const repo = await fetchJSON("https://api.github.com/repos/huynguyen-swe/trans-pop");
     const count = repo.stargazers_count;
     if (typeof count !== "number") return;
     const text = count >= 1000 ? `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}k` : String(count);

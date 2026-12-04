@@ -8,7 +8,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 - The branch is protected: no deletion, no force push.
 - Plain static HTML, CSS and JS. No build step, no frameworks, no third-party code, fonts, CDNs or analytics.
 - Everything is in English. Don't name other apps, projects or libraries.
-- Download links always point at `https://github.com/huylaez/trans-pop/releases/latest/download/TransPop.dmg`, never at a versioned file. The page must work without JavaScript: `main.js` adds the demo, the version label and the star count.
+- Download links always point at `https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg`, never at a versioned file. The page must work without JavaScript: `main.js` adds the demo, the version label and the star count.
 
 ## Design
 
