@@ -399,10 +399,10 @@ function setUpDemo() {
     }
   });
 
-  // Clicking outside the popup closes it, as in the app.
-  document.addEventListener("mousedown", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (shown && !(target && (popup.contains(target) || chip.contains(target) || target.closest(".langs")))) close();
+  // Only a click in the demo text closes the popup (on the way to selecting something else).
+  // Clicks elsewhere on the page leave it open, so the example stays in view.
+  textEl.addEventListener("mousedown", () => {
+    if (shown) close();
   });
 
   for (const button of langButtons) {

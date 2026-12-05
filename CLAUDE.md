@@ -23,7 +23,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 ## Demo (hero)
 
 - The text and every translation are written into `main.js` (`SENTENCES`, `WORDS`): the demo sends nothing anywhere. A single known word shows the dictionary view; any other selection snaps to whole sentences.
-- Desktop: select, then ⌥D (or click the chip). Phones: tap a word, then Translate. ⌥D again on a word toggles the dictionary, Esc or a click outside closes, as in the app.
+- Desktop: select, then ⌥D (or click the chip). Phones: tap a word, then Translate. ⌥D again on a word toggles the dictionary. Esc or a click in the demo text closes the popup; clicks elsewhere on the page leave it open, so the example stays in view (unlike the app, where any click outside closes it).
 - The page opens with `INTRO_WORD` ("harbour") already selected and its popup shown, dictionary closed.
 - Changing the text means updating the translations for every language in the same change.
 
