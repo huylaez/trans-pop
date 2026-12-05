@@ -87,6 +87,8 @@ Debug-only, like the others:
    - `DESIGN.md`: a new section "10. Updates" (check, install, verification, fallbacks, privacy) and the Settings table; README: Privacy and Settings. Release 0.5. Its notes say updates from 0.5 on can install themselves from Settings; 0.5 itself is installed by hand.
    - First real end-to-end run: 0.5 updating to the next release.
 
+Shipped in 0.5 (2026-12-05). Measured on the M4 before the release with `--selftest-update-install` and `--selftest-update-now` (see `DESIGN.md` → "10. Updates"); the first update between two published releases will be 0.5 → the next one.
+
 ## Decided (2026-12-05)
 
 - Automatic checks are on by default (first decided off, then changed the same day: with them off, most users would never get fixes), and the app never asks about them. They only check, about once a week, at launch or wake only (no timer), the first one 7 days after the first launch.
