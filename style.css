@@ -136,6 +136,12 @@ kbd {
 .lead { max-width: 700px; margin: 0 auto 28px; color: var(--muted); font-size: 21px; line-height: 1.45; }
 .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .meta { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+/* First-launch note under the download button: a quiet gray box, not a warning. */
+.first-launch { display: flex; align-items: flex-start; gap: 10px; width: fit-content; max-width: 600px; margin: 16px auto 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 13px; line-height: 1.55; text-align: left; }
+.first-launch svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--fg); }
+.first-launch strong { color: var(--fg); font-weight: 600; }
+.first-launch a { color: inherit; text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 2px; text-underline-offset: 3px; white-space: nowrap; }
+.first-launch a:hover { color: var(--fg); }
 
 /* Demo */
 
