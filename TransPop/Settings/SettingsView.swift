@@ -5,6 +5,7 @@ import SwiftUI
 /// The Settings window content (see the "Settings window" mockup).
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    let updater: UpdateController
     let apple: AppleTranslating
     let onShortcutChange: (HotKeyAction, Shortcut) -> String?
     let onShortcutRecording: (Bool) -> Void
@@ -12,16 +13,33 @@ struct SettingsView: View {
     @State private var appleAvailability: AppleAvailability = .unsupported
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var launchAtLoginError: String?
-    @State private var accessibilityGranted = AccessibilityPermission.isTrusted
-    @State private var screenRecordingGranted = ScreenRecordingPermission.isGranted
+    @State private var accessibilityGranted = Self.isAccessibilityGranted
+    @State private var screenRecordingGranted = Self.isScreenRecordingGranted
     /// The form's full content height, measured from its scroll view.
     @State private var contentHeight: CGFloat = 600
+    /// The last `updater.revealRequest` scrolled to, so reopening Settings normally doesn't scroll.
+    @State private var handledRevealRequest = 0
+
+    static let updatesSectionID = "updates"
 
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 
     private var preferences: TranslationPreferences { settings.preferences }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .task(id: updater.revealRequest) {
+                    guard updater.revealRequest != handledRevealRequest else { return }
+                    handledRevealRequest = updater.revealRequest
+                    // Once the form has its height (first open), then scroll.
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation { proxy.scrollTo(Self.updatesSectionID, anchor: .top) }
+                }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section("Shortcuts") {
                 ForEach(HotKeyAction.allCases, id: \.self) { action in
@@ -93,6 +111,11 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Updates") {
+                UpdateSettings(updater: updater)
+            }
+            .id(Self.updatesSectionID)
+
             Section("Permissions") {
                 PermissionRow(
                     name: AccessibilityPermission.paneName(),
@@ -134,8 +157,8 @@ struct SettingsView: View {
         .frame(width: 500, height: min(contentHeight, Self.maxHeight))
         .task(id: availabilityKey) { await refreshAppleAvailability() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            accessibilityGranted = AccessibilityPermission.isTrusted
-            screenRecordingGranted = ScreenRecordingPermission.isGranted
+            accessibilityGranted = Self.isAccessibilityGranted
+            screenRecordingGranted = Self.isScreenRecordingGranted
             launchAtLogin = SMAppService.mainApp.status == .enabled
             Task { await refreshAppleAvailability() }
         }
@@ -178,6 +201,24 @@ struct SettingsView: View {
             launchAtLoginError = "Couldn't change this: \(error.localizedDescription)"
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    private static var isAccessibilityGranted: Bool {
+        showsPermissionsGranted || AccessibilityPermission.isTrusted
+    }
+
+    private static var isScreenRecordingGranted: Bool {
+        showsPermissionsGranted || ScreenRecordingPermission.isGranted
+    }
+
+    /// `--selftest-settings --granted` shows both permissions as granted (README screenshot from a debug
+    /// build, which macOS treats as another app than the signed release).
+    private static var showsPermissionsGranted: Bool {
+        #if DEBUG
+        CommandLine.arguments.contains("--selftest-settings") && CommandLine.arguments.contains("--granted")
+        #else
+        false
+        #endif
     }
 
     /// Leaves room for the title bar and a margin on the screen the window opens on.
