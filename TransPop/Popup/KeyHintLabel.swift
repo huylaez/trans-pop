@@ -12,6 +12,9 @@ struct KeyHintLabel: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
+        // Never wrapped: in a popup only as wide as a short result, the row's measured width can come out
+        // a fraction short and SwiftUI then broke "Copy" into "Cop / y".
+        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 

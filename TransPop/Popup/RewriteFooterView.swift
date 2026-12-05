@@ -38,6 +38,7 @@ struct RewriteFooterView: View {
                     } else {
                         Text(presentation.changeCountLabel)
                             .foregroundStyle(.secondary)
+                            .fixedSize()
                     }
                 }
             }
