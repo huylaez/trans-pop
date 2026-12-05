@@ -256,6 +256,8 @@ Visual rules:
 | | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines." |
 | | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
 | General | Launch at login | Toggle (`SMAppService`) |
+| Updates | Check for updates automatically | Toggle, **on**. Subtitle: "Once a week, TransPop asks GitHub for the latest release. Updates are installed only when you click Update Now." |
+| | Status line | "Last checked ‹date›." / "Checking…" / "TransPop ‹version› is the latest version." / "Couldn't check for updates (‹reason›)." + **Check for Updates**. With an update known: "TransPop ‹version› is available (you have ‹current›)." + "Release notes ↗" + **Skip This Version** · **Update Now** (or **Download ↗**); see "10. Updates" |
 | Permissions | Accessibility (named as in System Settings, see below) | Status dot (Granted / Not granted) + "Open System Settings" button; note "Needed to read selected text (⌥D)." |
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
 | Footer | Version label | "Quit TransPop" button |
@@ -266,6 +268,7 @@ Visual rules:
 Translate selection       ⌥D
 Translate screen area    ⌥⇧D
 ────────────────────────────
+Update to TransPop ‹version›…   (only while an update is known and not skipped)
 Settings…                 ⌘,
 Quit TransPop             ⌘Q
 ```
@@ -441,6 +444,36 @@ Results of selected text reached from the action menu (translate, Translate to�
 - The grab records a `SelectionTarget`: the app, its focused element, the selected text that element reports, the selected range, and whether the element is editable (its selected text or value can be set; the role alone isn't enough, read-only text views report themselves as text areas too).
 - **Replace is offered only when the selection is inside the focused element and that element is editable**: the element must report the very text that was grabbed (apart from surrounding whitespace). Otherwise the result has Copy only. Reason (found 2026-12-02): apps keep keyboard focus in a text field while the user selects text elsewhere with the mouse (a chat app's input box while text in a message is selected); the text then comes from the Copy menu item, and writing to the focused element put the result in the input box. The cost: apps that don't report their selection through Accessibility get Copy only.
 - Replace closes the popup first (the app gets its keys back), then waits up to 0.5 s for the app to report its selection again (measured: the Claude app, built on Chromium, reported no focused element right after the popup, which was the key window, closed, and its selection again within 100 ms; Edge and AppKit apps report it at once), then: nothing is written unless the same element is still focused with the same range and the same text selected (copied, "The selection changed, so the text was copied instead."); else an Accessibility write of `kAXSelectedTextAttribute` when it is settable, counted only when the element's value changes (some apps accept the write and ignore it); else the app's own Edit → Paste item (`EditMenuAction.paste`) with the text on the clipboard marked transient and the user's clipboard put back after 300 ms unless something else was written; else the text is copied and the popup says "Couldn't replace the text here. Copied instead."
+
+### 10. Updates
+
+Plan 4 (`plans/auto-update.md`). TransPop finds new releases and, on **Update Now**, installs them and relaunches with permissions kept. Built for a build that is not notarized and is signed with the project's own certificate (see "Release signing"); Apple frameworks only.
+
+**Check.** `GET https://api.github.com/repos/huynguyen-swe/trans-pop/releases/latest` with `User-Agent: TransPop/<version>`, no token (`GitHubReleaseFetcher`). Reads the tag, the release page and the `TransPop.dmg` asset (URL, size); drafts, pre-releases, a tag that isn't a version, a missing disk image or a non-https URL are "couldn't check", never an update (`ReleaseParser`). Versions compare numerically part by part (`AppVersion`: `0.4.10` > `0.4.9`, `0.5` == `0.5.0`).
+
+**When** (decided 2026-12-05):
+- The **Check for Updates** button, any time.
+- Automatically while "Check for updates automatically" is on, which it is **by default** (first decided off, changed the same day: with it off most users would never get fixes). The app never asks about it.
+- About once a week with **no timer**: the app checks only at two moments it is woken for anyway, 60 s after launch and 60 s after the Mac wakes (`NSWorkspace.didWakeNotification`), and only when 7 days have passed since the last check (`UpdateSchedule`). The first automatic check comes 7 days after the first launch, so a fresh install doesn't contact GitHub right away. A failed automatic check says nothing and tries again at the next launch or wake. Turning the toggle off stops every automatic request.
+- **Skip This Version** hides that version from automatic checks and the menu; Check for Updates shows it again in Settings.
+- A known update is kept in `UserDefaults` until installed, skipped or superseded, and forgotten at launch once the running version has caught up.
+
+**UI.** Settings → Updates (after General), and one menu bar item, "Update to TransPop ‹version›…", right above "Settings…" while an update is known and not skipped; it opens Settings scrolled to Updates. No window of its own, notification or badge: nothing appears while the user works. Release notes are a link to the release page, not rendered in the app. Nothing installs without Update Now.
+
+**Install** (`UpdateInstaller`, `UpdateVerifier`):
+1. Download the disk image into `~/Library/Caches/local.transpop.TransPop/Updates/<uuid>/`, with progress and Cancel; the size must match the asset's.
+2. `hdiutil attach -nobrowse -readonly -noautoopen -mountrandom`; `ditto` `TransPop.app` into a replacement folder on the same volume as the installed app (`.itemReplacementDirectory`); detach.
+3. Verify the copy: `SecStaticCodeCheckValidity` with `kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode` against the release requirement (`UpdateVerifier.requirement`, checked against `CERTIFICATE_SHA1` in `scripts/make-dmg.sh` by a unit test), then the bundle ID, the version the release names, and higher than the running one. Someone who could change the release files still can't sign with the certificate's key.
+4. `FileManager.replaceItemAt` (atomic swap; Cancel is offered until here), then `/bin/sh` waits for this process to exit and `open`s the new app, and the app quits, so hotkeys and the menu bar item are never registered twice.
+5. The work folder is removed after every attempt and at launch. Any failure: "Couldn't install the update (‹reason›)." with **Download ↗**; nothing was replaced.
+
+**Download ↗ instead of Update Now** when the app can't replace itself: it runs translocated (opened from the disk image or Downloads with quarantine; Settings says to move it to Applications), the user can't write the app or its folder (no authorization prompt, no privileged helper), or it is a debug build (signed by the developer).
+
+**Why no Gatekeeper prompt.** "Open Anyway" comes from the quarantine attribute browsers add. TransPop isn't sandboxed and doesn't set `LSFileQuarantineEnabled`, so its own download has none, and the updated app opens like the installed one. Users pass Gatekeeper once, on the first manual install.
+
+**Privacy.** About once a week (unless turned off) and on Check for Updates, one request to `api.github.com`: GitHub sees the IP and the app version in `User-Agent`; no ID, settings or text. The disk image comes from GitHub's release storage, only after Update Now.
+
+Measured (2026-12-05, M4, macOS 27, `--selftest-update-install` and `--selftest-update-now`): a 0.9 disk image built and signed like `make-dmg.sh` installed over a copy of 0.4.1 (copy 3 ms, verify 13 ms); a Release copy of this code at 0.4.0 found 0.4.1 on GitHub, downloaded it (1.8 MB), verified, replaced itself and relaunched as 0.4.1, with no quarantine attribute on the result and the work folder gone. Ad hoc signed, Apple-signed and tampered apps are refused (unit tests).
 
 ## Google `gtx` endpoint (unofficial, tested)
 

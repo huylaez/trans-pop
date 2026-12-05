@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
+    private lazy var updater = UpdateController()
     private let areaSelection = RegionSelectionOverlay()
     private var currentTask: Task<Void, Never>?
 
@@ -42,9 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !isRunningUnitTests else { return }
         let statusMenu = StatusMenuController(
             onAction: { [weak self] action in self?.run(action, source: "menu") },
-            onSettings: { [weak self] in self?.openSettings() }
+            onSettings: { [weak self] in self?.openSettings() },
+            availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
+            onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) }
         )
         self.statusMenu = statusMenu
+        updater.start()
         // Closing the popup, for any reason, stops the work behind it: screen capture, text recognition
         // (Vision stops at once, even while preparing its model) and the translation request.
         popup.onClose = { [weak self] in self?.currentTask?.cancel() }
@@ -134,9 +138,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
-        // `--selftest-settings --snapshot <png>` opens Settings and saves a picture of it.
+        // `--selftest-settings [--update-state <name>] --snapshot <png>` opens Settings (scrolled to Updates,
+        // in that fixed state, when one is given; see UpdateController.showSample) and saves a picture of it.
         if CommandLine.arguments.contains("--selftest-settings") {
-            openSettings()
+            if let state = Self.argument(after: "--update-state") { updater.showSample(state) }
+            openSettings(revealingUpdates: Self.argument(after: "--update-state") != nil)
             if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
                CommandLine.arguments.indices.contains(pathIndex + 1) {
                 Task { [settingsWindow] in
@@ -144,6 +150,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     settingsWindow.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
                 }
             }
+        }
+        // `--selftest-update-check` asks GitHub for the latest release and prints it with the comparison.
+        if CommandLine.arguments.contains("--selftest-update-check") {
+            Task { await UpdateSelfTest.check() }
+        }
+        // `--selftest-update-install <TransPop.dmg> --into <folder>` runs the install steps (copy out of
+        // the disk image, verify, replace) against a local disk image and the TransPop.app in <folder>.
+        if let diskImage = Self.argument(after: "--selftest-update-install"), let folder = Self.argument(after: "--into") {
+            Task { await UpdateSelfTest.install(diskImage: URL(fileURLWithPath: diskImage), into: URL(fileURLWithPath: folder)) }
+        }
+        // `--selftest-update-now --into <folder>` runs the whole Update Now path against <folder>/TransPop.app.
+        if CommandLine.arguments.contains("--selftest-update-now"), let folder = Self.argument(after: "--into") {
+            Task { _ = await UpdateSelfTest.updateNow(into: URL(fileURLWithPath: folder)) }
         }
         // `--selftest-popup-permission --snapshot <png>` shows the "Accessibility needed" popup.
         if CommandLine.arguments.contains("--selftest-popup-permission"), let screen = NSScreen.main {
@@ -232,10 +251,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening Settings re-checks Apple's language packs (they may have changed since the last check);
     /// nothing is checked at launch.
-    private func openSettings() {
+    private func openSettings(revealingUpdates: Bool = false) {
         apple.invalidateAvailability()
+        if revealingUpdates { updater.reveal() }
         settingsWindow.show(SettingsView(
             settings: settings,
+            updater: updater,
             apple: apple,
             onShortcutChange: { [weak self] action, shortcut in self?.changeShortcut(action, to: shortcut) },
             onShortcutRecording: { [weak self] recording in self?.pauseHotKey(recording) }

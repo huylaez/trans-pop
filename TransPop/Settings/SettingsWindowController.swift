@@ -48,11 +48,22 @@ final class SettingsWindowController {
     }
 
     #if DEBUG
-    /// Writes the window content to a PNG (layout check without screen recording permission).
+    /// Writes the whole form to a PNG, also the part scrolled out of view (layout check without
+    /// screen recording permission).
     func writeSnapshot(to url: URL) {
-        guard let view = window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        guard let content = window?.contentView else { return }
+        let view = Self.firstScrollView(in: content)?.documentView ?? content
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private static func firstScrollView(in view: NSView) -> NSScrollView? {
+        if let scrollView = view as? NSScrollView { return scrollView }
+        for subview in view.subviews {
+            if let found = firstScrollView(in: subview) { return found }
+        }
+        return nil
     }
     #endif
 }

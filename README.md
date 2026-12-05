@@ -118,12 +118,14 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
-Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, updates, permissions.
+
+**Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **Update to TransPop ‹version›…**, and Settings offers **Update Now** or **Skip This Version**. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, launch at login, permissions">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, launch at login, updates, permissions">
 </p>
 </details>
 
@@ -153,6 +155,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
+- **Updates**: about once a week (unless you turn it off) and when you click Check for Updates, TransPop asks GitHub's API for the latest release. GitHub sees your IP and TransPop's version, nothing else. The update itself is downloaded from GitHub only after you click Update Now.
 
 ## Project layout
 
@@ -165,6 +168,7 @@ TransPop/
   Translate/    engines, direction rules, language detection, chunking, cache
   Popup/        popup panel, placement, dictionary view, speech
   Settings/     settings model, Settings window, language picker, shortcut recorder
+  Update/       update check, download, signature check, install
 TransPopTests/  unit tests (Swift Testing)
 Config/         signing settings
 DESIGN.md       design document

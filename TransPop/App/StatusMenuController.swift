@@ -7,14 +7,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantAccessibilityItem = NSMenuItem()
     private let grantScreenRecordingItem = NSMenuItem()
     private let grantSeparator = NSMenuItem.separator()
+    /// "Update to TransPop ‹version›…", right above Settings, only while an update is known and not skipped.
+    private let updateItem = NSMenuItem()
     /// One item per action, in `AppAction` order.
     private var actionItems: [AppAction: NSMenuItem] = [:]
     private let onAction: (AppAction) -> Void
     private let onSettings: () -> Void
+    private let availableUpdate: () -> AppVersion?
+    private let onUpdate: () -> Void
 
-    init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void) {
+    init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void,
+         availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void) {
         self.onAction = onAction
         self.onSettings = onSettings
+        self.availableUpdate = availableUpdate
+        self.onUpdate = onUpdate
         super.init()
         configureButton()
         buildMenu()
@@ -46,6 +53,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         grantAccessibilityItem.isHidden = AccessibilityPermission.isTrusted
         grantScreenRecordingItem.isHidden = !ScreenRecordingPermission.hasUsedAreaTranslation() || ScreenRecordingPermission.isGranted
         grantSeparator.isHidden = grantAccessibilityItem.isHidden && grantScreenRecordingItem.isHidden
+        let update = availableUpdate()
+        updateItem.title = update.map(Self.updateTitle) ?? ""
+        updateItem.isHidden = update == nil
+    }
+
+    static func updateTitle(_ version: AppVersion) -> String {
+        "Update to TransPop \(version)…"
     }
 
     // MARK: - Private
@@ -81,6 +95,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        updateItem.target = self
+        updateItem.action = #selector(openUpdate)
+        updateItem.isHidden = true
+        menu.addItem(updateItem)
+
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -107,6 +126,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     @objc private func openSettings() {
         onSettings()
+    }
+
+    @objc private func openUpdate() {
+        onUpdate()
     }
 
     @objc private func quit() {
