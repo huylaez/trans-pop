@@ -145,7 +145,7 @@ kbd {
 
 /* Demo */
 
-.stage { position: relative; max-width: 900px; margin: 44px auto 0; padding-bottom: 72px; }
+.stage { position: relative; max-width: 900px; margin: 44px auto 0; }
 .hint { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--muted); font-size: 14px; }
 .hint .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 3px rgba(255, 216, 77, 0.35); }
 .hint-touch { display: none; }
