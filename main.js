@@ -172,6 +172,10 @@ function setUpDemo() {
   let pending = null; // what is selected but not translated yet
   let shown = null; // what the popup shows: { kind: "word", key, span } or { kind: "sentences", indexes }
   let expanded = false;
+  // The window's resting height: the tallest it has been for a one-word popup. Closing the
+  // popup keeps it, so the window doesn't jump while the visitor tries words; only the open
+  // dictionary or a sentence translation grows it for a while.
+  let restHeight = 0;
 
   // Wrap every sentence and word in spans, so a selection can be mapped to them.
   textEl.textContent = "";
@@ -283,7 +287,7 @@ function setUpDemo() {
     shown = null;
     popup.hidden = true;
     highlight(null);
-    win.style.minHeight = "";
+    win.style.minHeight = restHeight ? `${restHeight}px` : "";
   }
 
   function render() {
@@ -293,7 +297,14 @@ function setUpDemo() {
     popup.hidden = false;
     place(popup, anchorRect(shown), 8);
     // Grow the window so the popup never covers what comes after it.
-    win.style.minHeight = `${popup.offsetTop + popup.offsetHeight + 16}px`;
+    const needed = popup.offsetTop + popup.offsetHeight + 16;
+    if (shown.kind === "word" && !expanded) {
+      // Leave room for the same popup under the text's last line too, so trying a word lower
+      // down doesn't grow the window either.
+      const textBottom = textEl.offsetTop + textEl.offsetHeight - parseFloat(getComputedStyle(textEl).paddingBottom);
+      restHeight = Math.max(restHeight, needed, textBottom + 8 + popup.offsetHeight + 16);
+    }
+    win.style.minHeight = `${Math.max(needed, restHeight)}px`;
   }
 
   function sentencesHTML(indexes) {
@@ -413,8 +424,16 @@ function setUpDemo() {
     });
   }
 
+  let lastWidth = window.innerWidth;
   window.addEventListener("resize", () => {
     hideChip();
+    // A new width rewraps the text, so the resting height starts over. (Phones also fire
+    // resize when the address bar hides; the width stays, and so does the height.)
+    if (window.innerWidth !== lastWidth) {
+      lastWidth = window.innerWidth;
+      restHeight = 0;
+      if (!shown) win.style.minHeight = "";
+    }
     if (shown) render();
   });
 
