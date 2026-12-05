@@ -7,7 +7,7 @@ enum RewritePopupSamples {
     static let names = [
         "fix", "no-mistakes", "spelling-only", "could-not-fix", "vietnamese", "japanese",
         "polish", "polish-changes", "nothing-to-polish", "checking", "polishing", "long",
-        "translation", "translation-word",
+        "translation", "translation-word", "short", "short-translation",
     ]
 
     static func state(_ name: String) -> PopupState? {
@@ -15,6 +15,10 @@ enum RewritePopupSamples {
         case "fix":
             return fix("She don't like going to school because the teacher are very strict.",
                        "She doesn't like going to school because the teacher is very strict.")
+        case "short":
+            return fix("silient", "silent")
+        case "short-translation":
+            return .result(Translation(text: "im lặng", detectedSource: "en", word: nil))
         case "no-mistakes":
             return fix("This sentence is already correct.", "This sentence is already correct.")
         case "spelling-only":
